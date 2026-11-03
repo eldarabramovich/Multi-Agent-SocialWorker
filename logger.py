@@ -2,7 +2,6 @@ import sqlite3
 import json
 from datetime import datetime
 
-
 DB_PATH = "data/bandmate.db"
 
 # מחירים בדולר למיליון טוקנים: (input, output)
