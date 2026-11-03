@@ -2,9 +2,15 @@ from dotenv import load_dotenv
 from pathlib import Path
 import anthropic
 import json
+import time
+from logger import init_db, log_call
 
 load_dotenv()
 client = anthropic.Anthropic()
+init_db()
+
+ARTIST_ID = "bason"
+MODEL = "claude-haiku-5-5"
 
 profile = Path("data/artist_profile.md").read_text(encoding="utf-8")
 
@@ -36,25 +42,29 @@ SYSTEM_PROMPT = f"""
 
 song = "השיר 'פרגולות' מתוך האלבום החדש. יוצא בשבוע הבא."
 
+start = time.time()
 response = client.messages.create(
-    model="claude-haiku-5-5",
+    model=MODEL,
     max_tokens=1500,
     system=SYSTEM_PROMPT,
     messages=[{"role": "user", "content": f"כתוב פוסט על השיר החדש:\n{song}"}],
 )
+duration_ms = int((time.time() - start) * 1000)
 
 print("בלוקים בתשובה:", [block.type for block in response.content])
 raw = "".join(block.text for block in response.content if block.type == "text")
 
+success = False
 try:
     data = json.loads(raw)
     with open("output.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     print("JSON תקין. גרסאות:", [v["style"] for v in data["versions"]])
+    success = True
 except json.JSONDecodeError:
     with open("output.txt", "w", encoding="utf-8") as f:
         f.write(raw)
     print("המודל לא החזיר JSON תקין. התשובה נשמרה ב-output.txt")
 
-print(response.stop_reason)
-print(response.usage.input_tokens, response.usage.output_tokens)
+cost = log_call(ARTIST_ID, "copywriter", MODEL, response, duration_ms, success)
+print(f"זמן: {duration_ms}ms | עלות: ${cost:.6f}")
