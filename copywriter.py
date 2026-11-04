@@ -47,7 +47,7 @@ def write_post(song):
         model=MODEL,
         max_tokens=1500,
         system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": f"כתוב פוסט על השיר החדש:\n{song}"}],
+        messages=[{"role": "user", "content": f"כתוב פוסט על:\n{song}"}],
     )
     duration_ms = int((time.time() - start) * 1000)
 
