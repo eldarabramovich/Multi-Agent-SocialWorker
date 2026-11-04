@@ -40,35 +40,44 @@ SYSTEM_PROMPT = f"""
 {profile}
 """ + FORMAT
 
-song = "השיר 'פרגולות' מתוך האלבום החדש. יוצא בשבוע הבא."
 
-start = time.time()
-response = client.messages.create(
-    model=MODEL,
-    max_tokens=1500,
-    system=SYSTEM_PROMPT,
-    messages=[{"role": "user", "content": f"כתוב פוסט על השיר החדש:\n{song}"}],
-)
-duration_ms = int((time.time() - start) * 1000)
+def write_post(song):
+    start = time.time()
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=1500,
+        system=SYSTEM_PROMPT,
+        messages=[{"role": "user", "content": f"כתוב פוסט על השיר החדש:\n{song}"}],
+    )
+    duration_ms = int((time.time() - start) * 1000)
 
-print("בלוקים בתשובה:", [block.type for block in response.content])
-raw = "".join(block.text for block in response.content if block.type == "text")
+    raw = "".join(block.text for block in response.content if block.type == "text")
 
-success = False
-try:
-    data = json.loads(raw)
-    with open("output.json", "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    print("JSON תקין. גרסאות:", [v["style"] for v in data["versions"]])
-    success = True
-except json.JSONDecodeError:
-    with open("output.txt", "w", encoding="utf-8") as f:
-        f.write(raw)
-    print("המודל לא החזיר JSON תקין. התשובה נשמרה ב-output.txt")
+    data = None
+    success = False
+    try:
+        data = json.loads(raw)
+        success = True
+    except json.JSONDecodeError:
+        with open("output.txt", "w", encoding="utf-8") as f:
+            f.write(raw)
+        print("המודל לא החזיר JSON תקין. התשובה נשמרה ב-output.txt")
 
-cost, call_id = log_call(ARTIST_ID, "copywriter", MODEL, response, duration_ms, success)
-print(f"זמן: {duration_ms}ms | עלות: ${cost:.6f}")
+    cost, call_id = log_call(ARTIST_ID, "copywriter", MODEL, response, duration_ms, success)
 
-if success:
-    save_draft(ARTIST_ID, call_id, song, data)
-    print(f"הטיוטה נשמרה, מקושרת לריצה {call_id}")
+    if success:
+        save_draft(ARTIST_ID, call_id, song, data)
+
+    return data, cost
+
+
+if __name__ == "__main__":
+    song = "השיר 'פרגולות' מתוך האלבום החדש. יוצא בשבוע הבא."
+    data, cost = write_post(song)
+
+    if data:
+        with open("output.json", "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        print("JSON תקין. גרסאות:", [v["style"] for v in data["versions"]])
+
+    print(f"עלות: ${cost:.6f}")
