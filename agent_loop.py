@@ -73,6 +73,7 @@ if __name__ == "__main__":
         "מותר לכל היותר 2 אימוג'ים בפוסט. "
         "לפני שאתה מחזיר פוסט, בדוק אותו עם הכלי count_emojis, ותקן אם צריך."
     )
+    
     response = run_agent(
         artist_id="bason",
         agent_name="loop_demo",
