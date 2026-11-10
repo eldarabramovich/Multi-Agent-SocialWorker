@@ -29,9 +29,16 @@ def run_agent(artist_id, agent_name, model, system, user_message, tools, tool_fu
 
         messages.append({"role": "assistant", "content": response.content})
 
+        for block in response.content:
+            if block.type == "server_tool_use":
+                print(f"  השרת חיפש: {block.input.get('query')}")
+
+        if response.stop_reason == "pause_turn":
+            continue
+
         if response.stop_reason != "tool_use":
             return response
-
+        
         tool_results = []
         for block in response.content:
             if block.type == "tool_use":
