@@ -10,7 +10,7 @@ rows = []
 total_cost = 0
 
 for case in cases:
-    print(f"מריץ: {case['id']}")
+    print(f"Running: {case['id']}")
     data, cost = write_post(case["input"])
     total_cost += cost or 0
 
@@ -29,5 +29,5 @@ with open(out_path, "w", encoding="utf-8-sig", newline="") as f:
     writer.writerow(["case_id", "input", "style", "text", "score_1_to_5", "comment"])
     writer.writerows(rows)
 
-print(f"סיום: {len(cases)} מקרים, עלות כוללת ${total_cost:.4f}")
-print(f"הקובץ לדירוג: {out_path}")
+print(f"Done: {len(cases)} cases, total cost ${total_cost:.4f}")
+print(f"File for scoring: {out_path}")

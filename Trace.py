@@ -1,6 +1,8 @@
 import sqlite3
 import sys
-from logger import DB_PATH
+from logger import DB_PATH, init_db
+
+init_db()
 
 with sqlite3.connect(DB_PATH) as conn:
     if len(sys.argv) > 1:

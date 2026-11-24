@@ -22,12 +22,12 @@ SYSTEM_PROMPT = """
 
 ## כללים
 - חקור רק את הז'אנר והפורמט. אל תחפש מידע על אמן מסוים או על שירים מסוימים.
-- אם לא מצאת משהו, כתוב את זה בשדה notes בלבד, לא בתוך הרשימות. אל תמציא.
+- אם לא מצאת משהו, כתוב שלא מצאת. אל תמציא.
 - בכל רשימה עד 5 פריטים, וכל פריט משפט קצר אחד.
 
 ## פורמט התשובה
 החזר JSON בלבד, בלי שום טקסט לפני או אחרי:
-{"trends": ["..."], "hashtags": ["#..."], "caption_tips": ["..."], , "notes": "מה לא מצאת או מה לא בטוח"}
+{"trends": ["..."], "hashtags": ["#..."], "caption_tips": ["..."]}
 """
 
 
@@ -48,7 +48,7 @@ def research(genre):
     except json.JSONDecodeError:
         with open("output.txt", "w", encoding="utf-8") as f:
             f.write(raw)
-        print("החוקר לא החזיר JSON תקין. התשובה נשמרה ב-output.txt")
+        print("Researcher did not return valid JSON. Raw answer saved to output.txt")
         return None
 
 
@@ -57,4 +57,4 @@ if __name__ == "__main__":
     if data:
         with open("research.json", "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
-        print("המחקר נשמר ב-research.json")
+        print("Research saved to research.json")

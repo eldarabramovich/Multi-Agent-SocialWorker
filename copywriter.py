@@ -64,7 +64,7 @@ def write_post(song, run_id=None):
     except json.JSONDecodeError:
         with open("output.txt", "w", encoding="utf-8") as f:
             f.write(raw)
-        print("המודל לא החזיר JSON תקין. התשובה נשמרה ב-output.txt")
+        print("Model did not return valid JSON. Raw answer saved to output.txt")
 
     cost, call_id = log_call(ARTIST_ID, "copywriter", MODEL, response, duration_ms, success, run_id)
 
@@ -81,6 +81,6 @@ if __name__ == "__main__":
     if data:
         with open("output.json", "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
-        print("JSON תקין. גרסאות:", [v["style"] for v in data["versions"]])
+        print("Valid JSON. Versions:", [v["style"] for v in data["versions"]])
 
-    print(f"עלות: ${cost:.6f}")
+    print(f"Cost: ${cost:.6f}")

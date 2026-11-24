@@ -53,12 +53,12 @@ def init_db():
         columns = [row[1] for row in conn.execute("PRAGMA table_info(llm_calls)")]
         if "run_id" not in columns:
             conn.execute("ALTER TABLE llm_calls ADD COLUMN run_id TEXT")
-            print("מיגרציה: נוספה העמודה run_id לטבלה llm_calls")
+            print("Migration: added run_id column to llm_calls")
 
 
 def calc_cost(model, input_tokens, output_tokens):
     if model not in PRICES:
-        print(f"אזהרה: אין מחיר למודל {model}")
+        print(f"WARNING: no price for model {model}")
         return None
     price_in, price_out = PRICES[model]
     return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
