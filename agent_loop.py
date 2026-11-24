@@ -2,10 +2,10 @@ from dotenv import load_dotenv
 import anthropic
 import time
 import emoji
-from logger import init_db, log_call, new_run_id
+from logger import init_db, log_call, log_error, new_run_id
 
 load_dotenv()
-client = anthropic.Anthropic()
+client = anthropic.Anthropic(max_retries=3)
 init_db()
 
 MAX_ROUNDS = 5
@@ -21,13 +21,19 @@ def run_agent(artist_id, agent_name, model, system, user_message, tools, tool_fu
 
     for round_num in range(1, MAX_ROUNDS + 1):
         start = time.time()
-        response = client.messages.create(
-            model=model,
-            max_tokens=max_tokens,
-            system=system,
-            tools=tools,
-            messages=messages,
-        )
+        try:
+            response = client.messages.create(
+                model=model,
+                max_tokens=max_tokens,
+                system=system,
+                tools=tools,
+                messages=messages,
+            )
+        except anthropic.APIError as e:
+            duration_ms = int((time.time() - start) * 1000)
+            log_error(artist_id, agent_name, model, duration_ms, e, run_id)
+            print(f"  ERROR: {type(e).__name__}: {e}")
+            raise
         duration_ms = int((time.time() - start) * 1000)
         log_call(artist_id, agent_name, model, response, duration_ms, True, run_id)
         print(f"Round {round_num}: stop_reason = {response.stop_reason}")

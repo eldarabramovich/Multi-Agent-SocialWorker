@@ -3,10 +3,10 @@ from pathlib import Path
 import anthropic
 import json
 import time
-from logger import init_db, log_call, save_draft, new_run_id
+from logger import init_db, log_call, log_error, save_draft, new_run_id
 
 load_dotenv()
-client = anthropic.Anthropic()
+client = anthropic.Anthropic(max_retries=3)
 init_db()
 
 ARTIST_ID = "bason"
@@ -46,12 +46,18 @@ def write_post(song, run_id=None):
         run_id = new_run_id()
 
     start = time.time()
-    response = client.messages.create(
-        model=MODEL,
-        max_tokens=1500,
-        system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": f"כתוב פוסט על:\n{song}"}],
-    )
+    try:
+        response = client.messages.create(
+            model=MODEL,
+            max_tokens=1500,
+            system=SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": f"כתוב פוסט על:\n{song}"}],
+        )
+    except anthropic.APIError as e:
+        duration_ms = int((time.time() - start) * 1000)
+        log_error(ARTIST_ID, "copywriter", MODEL, duration_ms, e, run_id)
+        print(f"ERROR: {type(e).__name__}: {e}")
+        raise
     duration_ms = int((time.time() - start) * 1000)
 
     raw = "".join(block.text for block in response.content if block.type == "text")

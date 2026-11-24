@@ -49,11 +49,16 @@ def init_db():
             )
         """)
 
-        # מיגרציה: הוספת עמודת run_id לטבלה שכבר קיימת
-        columns = [row[1] for row in conn.execute("PRAGMA table_info(llm_calls)")]
-        if "run_id" not in columns:
-            conn.execute("ALTER TABLE llm_calls ADD COLUMN run_id TEXT")
-            print("Migration: added run_id column to llm_calls")
+        # מיגרציות: עמודות שנוספו אחרי שהטבלה כבר נוצרה
+        add_column_if_missing(conn, "llm_calls", "run_id", "TEXT")
+        add_column_if_missing(conn, "llm_calls", "error_type", "TEXT")
+
+
+def add_column_if_missing(conn, table, column, col_type):
+    columns = [row[1] for row in conn.execute(f"PRAGMA table_info({table})")]
+    if column not in columns:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_type}")
+        print(f"Migration: added {column} column to {table}")
 
 
 def calc_cost(model, input_tokens, output_tokens):
@@ -94,6 +99,25 @@ def log_call(artist_id, agent, model, response, duration_ms, success, run_id=Non
         )
         call_id = cursor.lastrowid
     return cost, call_id
+
+
+def log_error(artist_id, agent, model, duration_ms, error, run_id=None):
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            """INSERT INTO llm_calls
+               (created_at, artist_id, agent, model, input_tokens, output_tokens,
+                cost_usd, duration_ms, stop_reason, success, run_id, error_type)
+               VALUES (?, ?, ?, ?, 0, 0, 0, ?, 'error', 0, ?, ?)""",
+            (
+                datetime.now().isoformat(timespec="seconds"),
+                artist_id,
+                agent,
+                model,
+                duration_ms,
+                run_id,
+                type(error).__name__,
+            ),
+        )
 
 
 def save_draft(artist_id, call_id, song, data):

@@ -17,7 +17,7 @@ with sqlite3.connect(DB_PATH) as conn:
         run_id = row[0]
 
     rows = conn.execute(
-        """SELECT agent, stop_reason, input_tokens, output_tokens, cost_usd, duration_ms
+        """SELECT agent, stop_reason, input_tokens, output_tokens, cost_usd, duration_ms, error_type
            FROM llm_calls WHERE run_id = ? ORDER BY id""",
         (run_id,),
     ).fetchall()
@@ -26,9 +26,12 @@ print(f"Run {run_id}: {len(rows)} calls")
 
 total_cost = 0
 total_ms = 0
-for i, (agent, stop, tokens_in, tokens_out, cost, ms) in enumerate(rows, 1):
+for i, (agent, stop, tokens_in, tokens_out, cost, ms, error_type) in enumerate(rows, 1):
     cost = cost or 0
-    print(f"  {i}. {agent:<12} {stop:<10} in={tokens_in:<6} out={tokens_out:<6} ${cost:.5f}  {ms}ms")
+    line = f"  {i}. {agent:<12} {stop:<10} in={tokens_in:<6} out={tokens_out:<6} ${cost:.5f}  {ms}ms"
+    if error_type:
+        line += f"  <-- {error_type}"
+    print(line)
     total_cost += cost
     total_ms += ms
 
