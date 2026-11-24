@@ -22,11 +22,12 @@ SYSTEM_PROMPT = """
 
 ## כללים
 - חקור רק את הז'אנר והפורמט. אל תחפש מידע על אמן מסוים או על שירים מסוימים.
-- אם לא מצאת משהו, כתוב שלא מצאת. אל תמציא.
+- אם לא מצאת משהו, כתוב את זה בשדה notes בלבד, לא בתוך הרשימות. אל תמציא.
+- בכל רשימה עד 5 פריטים, וכל פריט משפט קצר אחד.
 
 ## פורמט התשובה
 החזר JSON בלבד, בלי שום טקסט לפני או אחרי:
-{"trends": ["..."], "hashtags": ["#..."], "caption_tips": ["..."]}
+{"trends": ["..."], "hashtags": ["#..."], "caption_tips": ["..."], , "notes": "מה לא מצאת או מה לא בטוח"}
 """
 
 
@@ -39,6 +40,7 @@ def research(genre):
         user_message=f"הז'אנר: {genre}. מה עובד עכשיו?",
         tools=[WEB_SEARCH_TOOL],
         tool_functions={},
+        max_tokens=4000,
     )
     raw = "".join(block.text for block in response.content if block.type == "text")
     try:
