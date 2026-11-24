@@ -3,7 +3,7 @@ from pathlib import Path
 import anthropic
 import json
 import time
-from logger import init_db, log_call, save_draft
+from logger import init_db, log_call, save_draft, new_run_id
 
 load_dotenv()
 client = anthropic.Anthropic()
@@ -41,7 +41,10 @@ SYSTEM_PROMPT = f"""
 """ + FORMAT
 
 
-def write_post(song):
+def write_post(song, run_id=None):
+    if run_id is None:
+        run_id = new_run_id()
+
     start = time.time()
     response = client.messages.create(
         model=MODEL,
@@ -63,7 +66,7 @@ def write_post(song):
             f.write(raw)
         print("המודל לא החזיר JSON תקין. התשובה נשמרה ב-output.txt")
 
-    cost, call_id = log_call(ARTIST_ID, "copywriter", MODEL, response, duration_ms, success)
+    cost, call_id = log_call(ARTIST_ID, "copywriter", MODEL, response, duration_ms, success, run_id)
 
     if success:
         save_draft(ARTIST_ID, call_id, song, data)
