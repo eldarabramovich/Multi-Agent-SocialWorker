@@ -1,6 +1,7 @@
 import sqlite3
 import json
 from datetime import datetime
+from pathlib import Path
 
 DB_PATH = "data/bandmate.db"
 
@@ -10,9 +11,12 @@ PRICES = {
     "claude-sonnet-5-5": (2.00, 10.00),
     "claude-opus-5-5": (4.00, 20.00),
 }
-WEB_SEARCH_PRICE = 0.01
+
+WEB_SEARCH_PRICE = 0.01  # 10$ לכל 1,000 חיפושים
+
 
 def init_db():
+    Path("data").mkdir(exist_ok=True)
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS llm_calls (
@@ -52,9 +56,11 @@ def calc_cost(model, input_tokens, output_tokens):
 def log_call(artist_id, agent, model, response, duration_ms, success):
     usage = response.usage
     cost = calc_cost(model, usage.input_tokens, usage.output_tokens)
+
     searches = usage.server_tool_use.web_search_requests if usage.server_tool_use else 0
     if cost is not None:
         cost += searches * WEB_SEARCH_PRICE
+
     with sqlite3.connect(DB_PATH) as conn:
         cursor = conn.execute(
             """INSERT INTO llm_calls
