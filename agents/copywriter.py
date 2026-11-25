@@ -47,7 +47,7 @@ SYSTEM_PROMPT = f"""
 """ + FORMAT
 
 
-def build_user_message(song, research=None):
+def build_user_message(song, research=None, previous=None, feedback=None):
     message = f"כתוב פוסט על:\n{song}"
     if research:
         message += (
@@ -55,10 +55,19 @@ def build_user_message(song, research=None):
             "השתמש בהם רק אם הם מתאימים לקול של האמן. הקול חשוב יותר מהטרנד.\n"
             + json.dumps(research, ensure_ascii=False, indent=2)
         )
+    if previous and feedback:
+        message += (
+            "\n\n## הטיוטה הקודמת שלך\n"
+            + json.dumps(previous, ensure_ascii=False, indent=2)
+            + "\n\n## ההערות של העורך\n"
+            + feedback
+            + "\n\nכתוב מחדש את שלוש הגרסאות לפי ההערות. "
+            "גרסה שעברה אפשר לשפר בעדינות. גרסה שלא עברה צריך לשנות באמת, לא רק להחליף מילה."
+        )
     return message
 
 
-def write_post(song, run_id=None, research=None):
+def write_post(song, run_id=None, research=None, previous=None, feedback=None):
     if run_id is None:
         run_id = new_run_id()
 
@@ -68,7 +77,7 @@ def write_post(song, run_id=None, research=None):
             model=MODEL,
             max_tokens=MAX_TOKENS,
             system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": build_user_message(song, research)}],
+            messages=[{"role": "user", "content": build_user_message(song, research, previous, feedback)}],
         )
     except anthropic.APIError as e:
         duration_ms = int((time.time() - start) * 1000)
