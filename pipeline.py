@@ -20,6 +20,7 @@ class State(TypedDict):
     critique: dict | None
     revisions: int
     flagged: bool
+    flag_reason: str | None
 
 
 def format_feedback(critique):
@@ -63,13 +64,18 @@ def critic_node(state: State):
         return {"critique": None}
     critique, _ = review(state["song"], state["drafts"], run_id=state["run_id"])
     if critique:
-        print(f"[critic] best={critique['best_style']} approved={critique['approved']}")
+        best = next(v for v in critique["versions"] if v["style"] == critique["best_style"])
+        print(f"[critic] best={critique['best_style']} avg={best['average']} approved={critique['approved']}")
     return {"critique": critique}
 
 
 def flag_node(state: State):
-    print("[flag] not approved after max revisions, sending best version to human with a flag")
-    return {"flagged": True}
+    if state["critique"] is None:
+        reason = "critic failed, drafts go to human without a review"
+    else:
+        reason = f"not approved after {state['revisions']} revisions, best version goes to human"
+    print(f"[flag] {reason}")
+    return {"flagged": True, "flag_reason": reason}
 
 
 # ---------- ההחלטה: קוד, לא AI ----------
@@ -122,6 +128,7 @@ if __name__ == "__main__":
             "critique": None,
             "revisions": 0,
             "flagged": False,
+            "flag_reason": None,
         },
         config={"recursion_limit": 15},
     )
@@ -130,6 +137,8 @@ if __name__ == "__main__":
     print("\n=== Result ===")
     print(f"revisions: {result['revisions']}")
     print(f"flagged: {result['flagged']}")
+    if result["flag_reason"]:
+        print(f"reason: {result['flag_reason']}")
     if critique:
         print(f"best version: {critique['best_style']}")
 
@@ -140,6 +149,7 @@ if __name__ == "__main__":
                 "critique": critique,
                 "revisions": result["revisions"],
                 "flagged": result["flagged"],
+                "flag_reason": result["flag_reason"],
             },
             f,
             ensure_ascii=False,
