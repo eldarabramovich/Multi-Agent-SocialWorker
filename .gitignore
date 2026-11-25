@@ -219,9 +219,8 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+# BandMate AI
 data/*.db
 data/*.csv
 data/research_cache/
-critique.json
-output.json
-output.txt
+outputs/
