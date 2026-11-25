@@ -222,3 +222,6 @@ __marimo__/
 data/*.db
 data/*.csv
 data/research_cache/
+critique.json
+output.json
+output.txt
