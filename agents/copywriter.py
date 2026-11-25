@@ -3,8 +3,8 @@ from pathlib import Path
 import anthropic
 import json
 import time
-from logger import init_db, log_call, log_error, save_draft, new_run_id
-from utils import extract_json
+from core.logger import init_db, log_call, log_error, save_draft, new_run_id
+from core.utils import extract_json, output_path
 
 load_dotenv()
 client = anthropic.Anthropic(max_retries=3)
@@ -86,9 +86,9 @@ def write_post(song, run_id=None, research=None):
         data = extract_json(raw)
         success = True
     except json.JSONDecodeError:
-        with open("output.txt", "w", encoding="utf-8") as f:
+        with open(output_path("output.txt"), "w", encoding="utf-8") as f:
             f.write(raw)
-        print("Model did not return valid JSON. Raw answer saved to output.txt")
+        print("Model did not return valid JSON. Raw answer saved to outputs/output.txt")
 
     cost, call_id = log_call(ARTIST_ID, "copywriter", MODEL, response, duration_ms, success, run_id)
 
@@ -103,7 +103,7 @@ if __name__ == "__main__":
     data, cost = write_post(song)
 
     if data:
-        with open("output.json", "w", encoding="utf-8") as f:
+        with open(output_path("output.json"), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
         print("Valid JSON. Versions:", [v["style"] for v in data["versions"]])
 

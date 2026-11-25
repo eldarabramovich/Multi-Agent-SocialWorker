@@ -1,6 +1,6 @@
 import sqlite3
 import sys
-from logger import DB_PATH, init_db
+from core.logger import DB_PATH, init_db
 
 init_db()
 

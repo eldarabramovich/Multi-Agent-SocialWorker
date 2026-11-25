@@ -2,7 +2,8 @@ from dotenv import load_dotenv
 import anthropic
 import time
 import emoji
-from logger import init_db, log_call, log_error, new_run_id
+from core.utils import output_path
+from core.logger import init_db, log_call, log_error, new_run_id
 
 load_dotenv()
 client = anthropic.Anthropic(max_retries=3)
@@ -104,6 +105,6 @@ if __name__ == "__main__":
         tool_functions={"count_emojis": count_emojis},
     )
     final_text = "".join(b.text for b in response.content if b.type == "text")
-    with open("output.txt", "w", encoding="utf-8") as f:
+    with open(output_path("output.txt"), "w", encoding="utf-8") as f:
         f.write(final_text)
-    print("Final post saved to output.txt")
+    print("Final post saved to outputs/output.txt")

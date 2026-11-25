@@ -1,8 +1,8 @@
 import json
 from datetime import date
 from pathlib import Path
-from agent_loop import run_agent
-from utils import extract_json
+from core.agent_loop import run_agent
+from core.utils import extract_json, output_path
 
 ARTIST_ID = "bason"
 MODEL = "claude-haiku-5-5"
@@ -51,9 +51,9 @@ def research(genre, run_id=None):
     try:
         return extract_json(raw)
     except json.JSONDecodeError:
-        with open("output.txt", "w", encoding="utf-8") as f:
+        with open(output_path("output.txt"), "w", encoding="utf-8") as f:
             f.write(raw)
-        print("Researcher did not return valid JSON. Raw answer saved to output.txt")
+        print("Researcher did not return valid JSON. Raw answer saved to outputs/output.txt")
         return None
 
 
@@ -75,6 +75,6 @@ def get_research(genre, run_id=None):
 if __name__ == "__main__":
     data = get_research(GENRE)
     if data:
-        with open("research.json", "w", encoding="utf-8") as f:
+        with open(output_path("research.json"), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
-        print("Research saved to research.json")
+        print("Research saved to outputs/research.json")

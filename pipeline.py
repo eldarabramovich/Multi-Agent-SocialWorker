@@ -1,9 +1,10 @@
 import json
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
-from logger import new_run_id
-from researcher import get_research, GENRE
-from copywriter import write_post, ARTIST_ID
+from core.logger import new_run_id
+from core.utils import output_path
+from agents.researcher import get_research, GENRE
+from agents.copywriter import write_post, ARTIST_ID
 
 
 class State(TypedDict):
@@ -46,8 +47,8 @@ if __name__ == "__main__":
     })
 
     if result["drafts"]:
-        with open("output.json", "w", encoding="utf-8") as f:
+        with open(output_path("output.json"), "w", encoding="utf-8") as f:
             json.dump(result["drafts"], f, ensure_ascii=False, indent=2)
-        print("Drafts saved to output.json")
+        print("Drafts saved to outputs/output.json")
 
-    print(f"Trace: python trace.py {run_id}")
+    print(f"Trace: python -m scripts.trace {run_id}")

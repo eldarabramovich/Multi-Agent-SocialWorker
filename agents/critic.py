@@ -4,8 +4,8 @@ import anthropic
 import json
 import sqlite3
 import time
-from logger import init_db, log_call, log_error, new_run_id, DB_PATH
-from utils import extract_json
+from core.logger import init_db, log_call, log_error, new_run_id, DB_PATH
+from core.utils import extract_json, output_path
 
 load_dotenv()
 client = anthropic.Anthropic(max_retries=3)
@@ -99,9 +99,9 @@ def review(song, drafts, run_id=None):
         result = evaluate(extract_json(raw))
         success = True
     except (json.JSONDecodeError, KeyError, TypeError, ValueError):
-        with open("output.txt", "w", encoding="utf-8") as f:
+        with open(output_path("output.txt"), "w", encoding="utf-8") as f:
             f.write(raw)
-        print("Critic did not return valid JSON. Raw answer saved to output.txt")
+        print("Critic did not return valid JSON. Raw answer saved to outputs/output.txt")
 
     cost, _ = log_call(ARTIST_ID, "critic", MODEL, response, duration_ms, success, run_id)
     return result, cost
@@ -155,8 +155,8 @@ if __name__ == "__main__":
         print_review(f"recent draft {i}", result)
         results.append({"song": song, "drafts": drafts, "critique": result})
 
-    with open("critique.json", "w", encoding="utf-8") as f:
+    with open(output_path("critique.json"), "w", encoding="utf-8") as f:
         json.dump(results, f, ensure_ascii=False, indent=2)
 
-    print("\nFull feedback saved to critique.json")
-    print(f"Trace: python trace.py {run_id}")
+    print("\nFull feedback saved to outputs/critique.json")
+    print(f"Trace: python -m scripts.trace {run_id}")
