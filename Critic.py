@@ -1,0 +1,162 @@
+from dotenv import load_dotenv
+from pathlib import Path
+import anthropic
+import json
+import sqlite3
+import time
+from logger import init_db, log_call, log_error, new_run_id, DB_PATH
+from utils import extract_json
+
+load_dotenv()
+client = anthropic.Anthropic(max_retries=3)
+init_db()
+
+ARTIST_ID = "bason"
+MODEL = "claude-sonnet-5-5"
+MAX_TOKENS = 4000
+
+# ההחלטה אם גרסה עוברת היא של הקוד, לא של המודל
+CRITERIA = ["voice", "format", "facts"]
+MIN_SCORE = 3      # אף קריטריון לא מתחת ל-3
+MIN_AVERAGE = 4    # ממוצע לפחות 4
+
+profile = Path("data/artist_profile.md").read_text(encoding="utf-8")
+
+RUBRIC = """
+## הרובריקה
+תן לכל גרסה ציון 1 עד 5 בכל קריטריון:
+- voice: האם זה נשמע בדיוק כמו האמן, לפי הדוגמאות? 1 = נשמע כמו פרסומת גנרית. 5 = אי אפשר להבדיל מפוסט שהוא כתב.
+- format: שורות קצרות, 1–2 אימוג'ים לכל היותר, ושורת פתיחה שתופסת את העין.
+- facts: האם כל עובדה בפוסט מופיעה בתיאור שקיבלת? כל תאריך, שם, אירוע או טענה שלא מופיעים בתיאור = ציון 1, גם אם הם נשמעים סבירים.
+
+בנוסף, תן ציון אחד לכל ההאשטאגים (hashtags_score): רלוונטיים, באותיות קטנות כמו אצל האמן, ולא יותר מ-5.
+
+בדוק גם חזרות: אם אותו משפט או אותה בדיחה מופיעים ביותר מגרסה אחת, או מועתקים כמעט מילה במילה מהדוגמאות של האמן, הורד את ציון ה-voice וכתוב את זה.
+
+## פורמט התשובה
+החזר JSON בלבד, בלי שום טקסט לפני או אחרי:
+{
+  "versions": [
+    {"style": "hype", "voice": 4, "format": 5, "facts": 5, "feedback": "משפט אחד: מה בדיוק לתקן"}
+  ],
+  "hashtags_score": 4,
+  "hashtags_feedback": "משפט אחד"
+}
+"""
+
+SYSTEM_PROMPT = f"""
+אתה עורך קשוח שבודק פוסטים לאינסטגרם לפני שהם נשלחים לאמן לאישור.
+התפקיד שלך הוא למצוא בעיות, לא לפרגן. ציון 5 שמור לפוסט שהאמן היה מעלה בלי לשנות מילה.
+
+## האמן
+{profile}
+""" + RUBRIC
+
+
+def evaluate(result):
+    for version in result["versions"]:
+        values = [version[c] for c in CRITERIA]
+        version["average"] = round(sum(values) / len(values), 2)
+        version["passed"] = min(values) >= MIN_SCORE and version["average"] >= MIN_AVERAGE
+    best = max(result["versions"], key=lambda v: v["average"])
+    result["best_style"] = best["style"]
+    result["approved"] = best["passed"]
+    return result
+
+
+def review(song, drafts, run_id=None):
+    if run_id is None:
+        run_id = new_run_id()
+
+    user_message = (
+        "## התיאור שהקופירייטר קיבל\n" + song
+        + "\n\n## הטיוטות לבדיקה\n" + json.dumps(drafts, ensure_ascii=False, indent=2)
+    )
+
+    start = time.time()
+    try:
+        response = client.messages.create(
+            model=MODEL,
+            max_tokens=MAX_TOKENS,
+            system=SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": user_message}],
+        )
+    except anthropic.APIError as e:
+        duration_ms = int((time.time() - start) * 1000)
+        log_error(ARTIST_ID, "critic", MODEL, duration_ms, e, run_id)
+        print(f"ERROR: {type(e).__name__}: {e}")
+        raise
+    duration_ms = int((time.time() - start) * 1000)
+
+    if response.stop_reason == "max_tokens":
+        print(f"WARNING: response cut off at {MAX_TOKENS} tokens")
+
+    raw = "".join(block.text for block in response.content if block.type == "text")
+
+    result = None
+    success = False
+    try:
+        result = evaluate(extract_json(raw))
+        success = True
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+        with open("output.txt", "w", encoding="utf-8") as f:
+            f.write(raw)
+        print("Critic did not return valid JSON. Raw answer saved to output.txt")
+
+    cost, _ = log_call(ARTIST_ID, "critic", MODEL, response, duration_ms, success, run_id)
+    return result, cost
+
+
+# פוסט גרוע בכוונה: עובדות מומצאות, 3 אימוג'ים, שפה גנרית. המבקר חייב לדחות אותו.
+BAD_SAMPLE = {
+    "song": "פוסט על 'הולכת על זה', השיר הראשון שהפיק בעצמו, ועל מה שלמד מאז.",
+    "drafts": {
+        "versions": [
+            {
+                "style": "hype",
+                "text": "שיר חדש בדרך 🙏🔥🎤\n\"הולכת על זה\" יוצא ביום שישי בספוטיפיי!!!\nאל תפספסו את הלהיט של השנה\nהלינק בביו",
+            }
+        ],
+        "hashtags": ["#music", "#newmusic", "#viral", "#fyp", "#love", "#instagood", "#hit"],
+    },
+}
+
+
+def load_recent_drafts(limit=3):
+    with sqlite3.connect(DB_PATH) as conn:
+        rows = conn.execute(
+            "SELECT song, output_json FROM drafts ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [(song, json.loads(output)) for song, output in rows]
+
+
+def print_review(label, result):
+    print(f"\n=== {label} ===")
+    if result is None:
+        print("  Critic failed")
+        return
+    for v in result["versions"]:
+        status = "PASS" if v["passed"] else "FAIL"
+        print(f"  {v['style']:<9} voice={v['voice']} format={v['format']} facts={v['facts']}  avg={v['average']}  {status}")
+    print(f"  hashtags={result['hashtags_score']}")
+    print(f"  best={result['best_style']}  approved={result['approved']}")
+
+
+if __name__ == "__main__":
+    run_id = new_run_id()
+    results = []
+
+    result, _ = review(BAD_SAMPLE["song"], BAD_SAMPLE["drafts"], run_id)
+    print_review("known bad sample (must FAIL)", result)
+    results.append({"song": BAD_SAMPLE["song"], "drafts": BAD_SAMPLE["drafts"], "critique": result})
+
+    for i, (song, drafts) in enumerate(load_recent_drafts(3), 1):
+        result, _ = review(song, drafts, run_id)
+        print_review(f"recent draft {i}", result)
+        results.append({"song": song, "drafts": drafts, "critique": result})
+
+    with open("critique.json", "w", encoding="utf-8") as f:
+        json.dump(results, f, ensure_ascii=False, indent=2)
+
+    print("\nFull feedback saved to critique.json")
+    print(f"Trace: python trace.py {run_id}")
