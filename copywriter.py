@@ -11,6 +11,7 @@ init_db()
 
 ARTIST_ID = "bason"
 MODEL = "claude-haiku-5-5"
+MAX_TOKENS = 4000
 
 profile = Path("data/artist_profile.md").read_text(encoding="utf-8")
 
@@ -40,6 +41,12 @@ SYSTEM_PROMPT = f"""
 {profile}
 """ + FORMAT
 
+def extract_json(raw):
+    start = raw.find("{")
+    end = raw.rfind("}")
+    if start == -1 or end == -1:
+        raise json.JSONDecodeError("No JSON object found", raw, 0)
+    return json.loads(raw[start:end + 1])
 
 def write_post(song, run_id=None):
     if run_id is None:
@@ -49,7 +56,7 @@ def write_post(song, run_id=None):
     try:
         response = client.messages.create(
             model=MODEL,
-            max_tokens=1500,
+            max_tokens=MAX_TOKENS,
             system=SYSTEM_PROMPT,
             messages=[{"role": "user", "content": f"כתוב פוסט על:\n{song}"}],
         )
@@ -59,13 +66,14 @@ def write_post(song, run_id=None):
         print(f"ERROR: {type(e).__name__}: {e}")
         raise
     duration_ms = int((time.time() - start) * 1000)
-
+    if response.stop_reason == "max_tokens":
+        print(f"WARNING: response cut off at {MAX_TOKENS} tokens")
     raw = "".join(block.text for block in response.content if block.type == "text")
 
     data = None
     success = False
     try:
-        data = json.loads(raw)
+        data =  data = extract_json(raw)
         success = True
     except json.JSONDecodeError:
         with open("output.txt", "w", encoding="utf-8") as f:
