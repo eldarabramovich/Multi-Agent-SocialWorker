@@ -4,6 +4,7 @@ import anthropic
 import json
 import time
 from logger import init_db, log_call, log_error, save_draft, new_run_id
+from utils import extract_json
 
 load_dotenv()
 client = anthropic.Anthropic(max_retries=3)
@@ -41,14 +42,19 @@ SYSTEM_PROMPT = f"""
 {profile}
 """ + FORMAT
 
-def extract_json(raw):
-    start = raw.find("{")
-    end = raw.rfind("}")
-    if start == -1 or end == -1:
-        raise json.JSONDecodeError("No JSON object found", raw, 0)
-    return json.loads(raw[start:end + 1])
 
-def write_post(song, run_id=None):
+def build_user_message(song, research=None):
+    message = f"כתוב פוסט על:\n{song}"
+    if research:
+        message += (
+            "\n\n## טרנדים עדכניים מהחוקר\n"
+            "השתמש בהם רק אם הם מתאימים לקול של האמן. הקול חשוב יותר מהטרנד.\n"
+            + json.dumps(research, ensure_ascii=False, indent=2)
+        )
+    return message
+
+
+def write_post(song, run_id=None, research=None):
     if run_id is None:
         run_id = new_run_id()
 
@@ -58,7 +64,7 @@ def write_post(song, run_id=None):
             model=MODEL,
             max_tokens=MAX_TOKENS,
             system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": f"כתוב פוסט על:\n{song}"}],
+            messages=[{"role": "user", "content": build_user_message(song, research)}],
         )
     except anthropic.APIError as e:
         duration_ms = int((time.time() - start) * 1000)
@@ -66,14 +72,16 @@ def write_post(song, run_id=None):
         print(f"ERROR: {type(e).__name__}: {e}")
         raise
     duration_ms = int((time.time() - start) * 1000)
+
     if response.stop_reason == "max_tokens":
         print(f"WARNING: response cut off at {MAX_TOKENS} tokens")
+
     raw = "".join(block.text for block in response.content if block.type == "text")
 
     data = None
     success = False
     try:
-        data =  data = extract_json(raw)
+        data = extract_json(raw)
         success = True
     except json.JSONDecodeError:
         with open("output.txt", "w", encoding="utf-8") as f:

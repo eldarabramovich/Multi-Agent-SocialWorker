@@ -1,9 +1,13 @@
 import json
+from datetime import date
+from pathlib import Path
 from agent_loop import run_agent
+from utils import extract_json
 
 ARTIST_ID = "bason"
 MODEL = "claude-haiku-5-5"
 GENRE = "ראפ והיפ-הופ ישראלי בעברית, עם השפעות רוק"
+CACHE_DIR = Path("data/research_cache")
 
 WEB_SEARCH_TOOL = {
     "type": "web_search_20250305",
@@ -22,16 +26,16 @@ SYSTEM_PROMPT = """
 
 ## כללים
 - חקור רק את הז'אנר והפורמט. אל תחפש מידע על אמן מסוים או על שירים מסוימים.
-- אם לא מצאת משהו, כתוב שלא מצאת. אל תמציא.
+- אם לא מצאת משהו, כתוב את זה בשדה notes בלבד, לא בתוך הרשימות. אל תמציא.
 - בכל רשימה עד 5 פריטים, וכל פריט משפט קצר אחד.
 
 ## פורמט התשובה
 החזר JSON בלבד, בלי שום טקסט לפני או אחרי:
-{"trends": ["..."], "hashtags": ["#..."], "caption_tips": ["..."]}
+{"trends": ["..."], "hashtags": ["#..."], "caption_tips": ["..."], "notes": "מה לא מצאת או מה לא בטוח"}
 """
 
 
-def research(genre):
+def research(genre, run_id=None):
     response = run_agent(
         artist_id=ARTIST_ID,
         agent_name="researcher",
@@ -41,10 +45,11 @@ def research(genre):
         tools=[WEB_SEARCH_TOOL],
         tool_functions={},
         max_tokens=4000,
+        run_id=run_id,
     )
     raw = "".join(block.text for block in response.content if block.type == "text")
     try:
-        return json.loads(raw)
+        return extract_json(raw)
     except json.JSONDecodeError:
         with open("output.txt", "w", encoding="utf-8") as f:
             f.write(raw)
@@ -52,8 +57,23 @@ def research(genre):
         return None
 
 
+def get_research(genre, run_id=None):
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_file = CACHE_DIR / f"{date.today().isoformat()}.json"
+
+    if cache_file.exists():
+        print(f"Using cached research: {cache_file}")
+        return json.loads(cache_file.read_text(encoding="utf-8"))
+
+    data = research(genre, run_id)
+    if data is not None:
+        cache_file.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"Research cached: {cache_file}")
+    return data
+
+
 if __name__ == "__main__":
-    data = research(GENRE)
+    data = get_research(GENRE)
     if data:
         with open("research.json", "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
