@@ -150,6 +150,11 @@ def run_pipeline(song, artist_id=ARTIST_ID):
             },
             config={"recursion_limit": 15},
         )
+    except KeyboardInterrupt:
+        # Ctrl+C הוא לא Exception רגיל (הוא BaseException), אז צריך לתפוס אותו בנפרד
+        finish_run(run_id, "stopped", int((time.time() - start) * 1000),
+                   flag_reason="stopped by user (Ctrl+C)")
+        raise
     except Exception as e:
         # כל קריסה נרשמת בטבלת runs לפני שהיא ממשיכה למעלה
         finish_run(run_id, "error", int((time.time() - start) * 1000),

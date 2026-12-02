@@ -6,7 +6,7 @@ from core.utils import output_path
 from core.logger import init_db, log_call, log_error, new_run_id
 
 load_dotenv()
-client = anthropic.Anthropic(max_retries=3)
+client = anthropic.Anthropic(max_retries=3, timeout=180)  # שניות. ברירת המחדל היא 10 דקות
 init_db()
 
 MAX_ROUNDS = 5
