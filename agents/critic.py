@@ -5,7 +5,7 @@ import json
 import sqlite3
 import time
 from core.logger import init_db, log_call, log_error, new_run_id, DB_PATH
-from core.utils import extract_json, output_path
+from core.utils import output_path
 
 load_dotenv()
 client = anthropic.Anthropic(max_retries=3)
@@ -36,15 +36,37 @@ RUBRIC = """
 אם יש האשטאגים בתוך הטקסט של גרסה, הורד את ציון ה-format.
 
 ## פורמט התשובה
-החזר JSON בלבד, בלי שום טקסט לפני או אחרי:
-{
-  "versions": [
-    {"style": "hype", "voice": 4, "format": 5, "facts": 5, "feedback": "משפט אחד: מה בדיוק לתקן"}
-  ],
-  "hashtags_score": 4,
-  "hashtags_feedback": "משפט אחד"
-}
+לכל גרסה כתוב ב-feedback משפט אחד: מה בדיוק לתקן.
 """
+
+# המבנה של התשובה מוגדר כאן, לא בפרומפט.
+# ה-API מכריח את המודל להחזיר JSON שתואם בדיוק לסכמה הזאת.
+SCORE = {"type": "integer", "enum": [1, 2, 3, 4, 5]}
+
+CRITIQUE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "versions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "style": {"type": "string", "enum": ["hype", "personal", "funny"]},
+                    "voice": SCORE,
+                    "format": SCORE,
+                    "facts": SCORE,
+                    "feedback": {"type": "string"},
+                },
+                "required": ["style", "voice", "format", "facts", "feedback"],
+                "additionalProperties": False,
+            },
+        },
+        "hashtags_score": SCORE,
+        "hashtags_feedback": {"type": "string"},
+    },
+    "required": ["versions", "hashtags_score", "hashtags_feedback"],
+    "additionalProperties": False,
+}
 
 SYSTEM_PROMPT = f"""
 אתה עורך קשוח שבודק פוסטים לאינסטגרם לפני שהם נשלחים לאמן לאישור.
@@ -56,6 +78,8 @@ SYSTEM_PROMPT = f"""
 
 
 def evaluate(result):
+    if not result["versions"]:
+        raise ValueError("critic returned no versions")
     for version in result["versions"]:
         values = [version[c] for c in CRITERIA]
         version["average"] = round(sum(values) / len(values), 2)
@@ -82,6 +106,7 @@ def review(song, drafts, run_id=None):
             max_tokens=MAX_TOKENS,
             system=SYSTEM_PROMPT,
             messages=[{"role": "user", "content": user_message}],
+            output_config={"format": {"type": "json_schema", "schema": CRITIQUE_SCHEMA}},
         )
     except anthropic.APIError as e:
         duration_ms = int((time.time() - start) * 1000)
@@ -90,20 +115,23 @@ def review(song, drafts, run_id=None):
         raise
     duration_ms = int((time.time() - start) * 1000)
 
+    # הסכמה מבטיחה JSON תקין, אבל לא מגינה מחיתוך: אם נגמרו הטוקנים, ה-JSON נקטע באמצע
     if response.stop_reason == "max_tokens":
         print(f"WARNING: response cut off at {MAX_TOKENS} tokens")
+    elif response.stop_reason == "refusal":
+        print("WARNING: model refused to answer")
 
     raw = "".join(block.text for block in response.content if block.type == "text")
 
     result = None
     success = False
     try:
-        result = evaluate(extract_json(raw))
+        result = evaluate(json.loads(raw))
         success = True
     except (json.JSONDecodeError, KeyError, TypeError, ValueError):
         with open(output_path("output.txt"), "w", encoding="utf-8") as f:
             f.write(raw)
-        print("Critic did not return valid JSON. Raw answer saved to outputs/output.txt")
+        print(f"Critic failed (stop_reason={response.stop_reason}). Raw answer saved to outputs/output.txt")
 
     cost, _ = log_call(ARTIST_ID, "critic", MODEL, response, duration_ms, success, run_id)
     return result, cost
