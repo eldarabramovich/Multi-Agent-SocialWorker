@@ -4,7 +4,7 @@ import anthropic
 import json
 import time
 from core.logger import init_db, log_call, log_error, save_draft, new_run_id
-from core.utils import extract_json, output_path
+from core.utils import output_path
 
 load_dotenv()
 client = anthropic.Anthropic(max_retries=3)
@@ -28,16 +28,31 @@ FORMAT = """
 - רק גרסה אחת מתוך השלוש מסתיימת בבקשה מהקהל לכתוב בתגובות. השתיים האחרות מסתיימות אחרת.
 - עובדות רק מהתיאור או מהפרופיל. רגשות ודעות של האמן מותרים, פרטים מומצאים לא.
 
-החזר JSON בלבד, בלי שום טקסט לפני או אחרי, במבנה הזה:
-{
-  "versions": [
-    {"style": "hype", "text": "..."},
-    {"style": "personal", "text": "..."},
-    {"style": "funny", "text": "..."}
-  ],
-  "hashtags": ["#rap", "..."]
-}
+האשטאגים באותיות קטנות, עם #, לא יותר מ-5.
 """
+
+
+# המבנה של התשובה נאכף על ידי ה-API, כמו אצל המבקר
+POST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "versions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "style": {"type": "string", "enum": ["hype", "personal", "funny"]},
+                    "text": {"type": "string"},
+                },
+                "required": ["style", "text"],
+                "additionalProperties": False,
+            },
+        },
+        "hashtags": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["versions", "hashtags"],
+    "additionalProperties": False,
+}
 
 SYSTEM_PROMPT = f"""
 אתה כותב את הפוסטים לאינסטגרם של האמן שמתואר למטה.
@@ -78,6 +93,7 @@ def write_post(song, run_id=None, research=None, previous=None, feedback=None):
             max_tokens=MAX_TOKENS,
             system=SYSTEM_PROMPT,
             messages=[{"role": "user", "content": build_user_message(song, research, previous, feedback)}],
+            output_config={"format": {"type": "json_schema", "schema": POST_SCHEMA}},
         )
     except anthropic.APIError as e:
         duration_ms = int((time.time() - start) * 1000)
@@ -86,20 +102,28 @@ def write_post(song, run_id=None, research=None, previous=None, feedback=None):
         raise
     duration_ms = int((time.time() - start) * 1000)
 
+    # הסכמה מבטיחה מבנה, לא אורך: אם נגמרו הטוקנים, ה-JSON נקטע באמצע
     if response.stop_reason == "max_tokens":
         print(f"WARNING: response cut off at {MAX_TOKENS} tokens")
+    elif response.stop_reason == "refusal":
+        print("WARNING: model refused to answer")
 
     raw = "".join(block.text for block in response.content if block.type == "text")
 
     data = None
     success = False
     try:
-        data = extract_json(raw)
+        data = json.loads(raw)
+        # הסכמה לא סופרת: את "בדיוק 3 גרסאות, כל סגנון פעם אחת" בודקים בקוד
+        styles = sorted(v["style"] for v in data["versions"])
+        if styles != ["funny", "hype", "personal"]:
+            raise ValueError(f"expected one version per style, got {styles}")
         success = True
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, ValueError) as e:
+        data = None
         with open(output_path("output.txt"), "w", encoding="utf-8") as f:
             f.write(raw)
-        print("Model did not return valid JSON. Raw answer saved to outputs/output.txt")
+        print(f"Copywriter failed (stop_reason={response.stop_reason}): {e}. Raw answer saved to outputs/output.txt")
 
     cost, call_id = log_call(ARTIST_ID, "copywriter", MODEL, response, duration_ms, success, run_id)
 
