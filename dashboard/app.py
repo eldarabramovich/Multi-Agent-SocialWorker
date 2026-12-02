@@ -8,11 +8,15 @@ from pathlib import Path
 # כדי ש-"from core..." יעבוד, מוסיפים את תיקיית השורש לרשימת המקומות שפייתון מחפש בהם.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import pandas as pd
 import streamlit as st
 
 from dashboard import queries as q
 
 st.set_page_config(page_title="BandMate AI – NOC", layout="wide")
+
+# dir="rtl" לבד הופך את סדר המילים, אבל Streamlit מיישר לשמאל. צריך גם text-align
+RTL = 'dir="rtl" style="text-align:right"'
 st.title("BandMate AI – NOC")
 
 # ---------- סינון ----------
@@ -54,9 +58,9 @@ c5.metric("Failed calls", fmt(s["failed_calls_pct"], "{:.1f}%"))
 # ---------- גרפים ----------
 left, right = st.columns(2)
 with left:
-    st.subheader("Cost per day by agent")
-    if len(calls):
-        st.bar_chart(q.cost_by_day(calls), x="day", y="cost_usd", color="agent")
+    st.subheader("Cost per run by agent")
+    if len(runs):
+        st.bar_chart(q.cost_by_run(calls, runs), x="run", y="cost_usd", color="agent")
     else:
         st.caption("No calls in this period")
 with right:
@@ -70,7 +74,7 @@ with right:
 # ---------- הרצות ----------
 st.subheader("Runs")
 table = runs.drop(columns=["result_json", "song"]).assign(
-    duration_s=runs["duration_ms"] / 1000
+    duration_s=(runs["duration_ms"] / 1000).round(1)
 ).drop(columns=["duration_ms"])
 st.dataframe(table, hide_index=True)
 
@@ -88,10 +92,12 @@ if len(runs) == 0:
 run_id = st.selectbox("run_id", runs["run_id"])
 row, result = q.run_details(runs, run_id)
 
-st.markdown(f"**Status:** {row['status']}  ·  **Revisions:** {row['revisions']}")
+# עמודה עם None הופכת ב-pandas למספר עשרוני (1.0), אז ממירים חזרה למספר שלם
+revisions = "-" if pd.isna(row["revisions"]) else int(row["revisions"])
+st.markdown(f"**Status:** {row['status']}  ·  **Revisions:** {revisions}")
 if row["flag_reason"]:
     st.warning(row["flag_reason"])
-st.markdown(f'<div dir="rtl">{html.escape(row["song"])}</div>', unsafe_allow_html=True)
+st.markdown(f'<div {RTL}>{html.escape(row["song"])}</div>', unsafe_allow_html=True)
 
 st.markdown("**Calls in this run**")
 st.dataframe(
@@ -119,10 +125,14 @@ if result and result.get("drafts"):
                            + ("  PASS" if v["passed"] else "  FAIL"))
             # dir="rtl" כדי שהעברית תוצג נכון. html.escape כדי שטקסט מהמודל לא יפורש כ-HTML
             text = html.escape(version["text"]).replace("\n", "<br>")
-            st.markdown(f'<div dir="rtl">{text}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div {RTL}>{text}</div>', unsafe_allow_html=True)
             if v:
-                st.markdown(f'<div dir="rtl" style="opacity:0.7">{html.escape(v["feedback"])}</div>',
-                            unsafe_allow_html=True)
+                st.markdown(
+                    f'<div dir="rtl" style="text-align:right; opacity:0.7; margin-top:0.8em; '
+                    f'border-right:3px solid gray; padding-right:0.6em">'
+                    f'<b>המבקר:</b> {html.escape(v["feedback"])}</div>',
+                    unsafe_allow_html=True,
+                )
     tags = result["drafts"].get("hashtags", [])
     if tags:
         st.caption(" ".join(tags))

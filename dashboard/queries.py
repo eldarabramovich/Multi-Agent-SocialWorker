@@ -69,9 +69,13 @@ def summary(runs, calls):
     }
 
 
-def cost_by_day(calls):
-    df = calls.assign(day=calls["created_at"].dt.date.astype(str))
-    return df.groupby(["day", "agent"], as_index=False)["cost_usd"].sum()
+def cost_by_run(calls, runs):
+    # התווית היא זמן ההתחלה בפורמט שממוין נכון גם כטקסט, כדי שהעמודות יופיעו לפי סדר הזמן
+    labels = runs.set_index("run_id")["started_at"].dt.strftime("%m-%d %H:%M")
+    df = calls[calls["run_id"].isin(labels.index)]
+    df = df.groupby(["run_id", "agent"], as_index=False)["cost_usd"].sum()
+    df["run"] = df["run_id"].map(labels)
+    return df
 
 
 def failures(calls):
