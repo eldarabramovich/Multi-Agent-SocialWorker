@@ -21,6 +21,8 @@ class State(TypedDict):
     critique: dict | None
     revisions: int
     best_scores: list[float]   # הממוצע של הגרסה הטובה ביותר בכל סבב
+    best_drafts: dict | None    # הטיוטות מהסבב עם הציון הגבוה ביותר, לא בהכרח האחרון
+    best_critique: dict | None
     flagged: bool
     flag_reason: str | None
 
@@ -76,10 +78,15 @@ def critic_node(state: State):
     critique, _ = review(state["song"], state["drafts"], run_id=state["run_id"])
     if critique is None:
         return {"critique": None}
-    best = best_version(critique)
-    print(f"[critic] best={critique['best_style']} avg={best['average']} approved={critique['approved']}")
+    avg = best_version(critique)["average"]
+    print(f"[critic] best={critique['best_style']} avg={avg} approved={critique['approved']}")
     # מחזירים רשימה חדשה ולא משנים את הישנה: צומת מחזיר עדכון, לא נוגע ב-State ישירות
-    return {"critique": critique, "best_scores": state["best_scores"] + [best["average"]]}
+    update = {"critique": critique, "best_scores": state["best_scores"] + [avg]}
+    # תיקון יכול גם להחמיר. שומרים בצד את הסבב הטוב ביותר עד עכשיו
+    if not state["best_scores"] or avg > max(state["best_scores"]):
+        update["best_drafts"] = state["drafts"]
+        update["best_critique"] = critique
+    return update
 
 
 def flag_node(state: State):
@@ -145,6 +152,8 @@ def run_pipeline(song, artist_id=ARTIST_ID):
                 "critique": None,
                 "revisions": 0,
                 "best_scores": [],
+                "best_drafts": None,
+                "best_critique": None,
                 "flagged": False,
                 "flag_reason": None,
             },
@@ -161,10 +170,12 @@ def run_pipeline(song, artist_id=ARTIST_ID):
                    flag_reason=f"{type(e).__name__}: {e}")
         raise
 
-    critique = result["critique"]
+    # לאדם נשלח הסבב עם הציון הגבוה ביותר. אם המבקר נכשל, אין ציונים, אז שולחים את הטיוטה האחרונה
+    critique = result["best_critique"]
+    drafts = result["best_drafts"] if critique else result["drafts"]
     best = best_version(critique) if critique else None
     summary = {
-        "drafts": result["drafts"],
+        "drafts": drafts,
         "critique": critique,
         "revisions": result["revisions"],
         "best_scores": result["best_scores"],
