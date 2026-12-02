@@ -1,6 +1,5 @@
 # הפעלה מתיקיית השורש של הפרויקט:
 #   streamlit run dashboard/app.py
-import html
 import sys
 from pathlib import Path
 
@@ -12,11 +11,10 @@ import pandas as pd
 import streamlit as st
 
 from dashboard import queries as q
+from dashboard.components import render_versions, rtl
 
 st.set_page_config(page_title="BandMate AI – NOC", layout="wide")
 
-# dir="rtl" לבד הופך את סדר המילים, אבל Streamlit מיישר לשמאל. צריך גם text-align
-RTL = 'dir="rtl" style="text-align:right"'
 st.title("BandMate AI – NOC")
 
 # ---------- סינון ----------
@@ -97,7 +95,7 @@ revisions = "-" if pd.isna(row["revisions"]) else int(row["revisions"])
 st.markdown(f"**Status:** {row['status']}  ·  **Revisions:** {revisions}")
 if row["flag_reason"]:
     st.warning(row["flag_reason"])
-st.markdown(f'<div {RTL}>{html.escape(row["song"])}</div>', unsafe_allow_html=True)
+rtl(row["song"])
 
 st.markdown("**Calls in this run**")
 st.dataframe(
@@ -108,33 +106,8 @@ st.dataframe(
 )
 
 if result and result.get("drafts"):
-    critique = result.get("critique") or {}
-    scores = {v["style"]: v for v in critique.get("versions", [])}
     if result.get("best_scores"):
         st.caption(f"Best score per round: {result['best_scores']}")
-    cols = st.columns(len(result["drafts"]["versions"]))
-    for col, version in zip(cols, result["drafts"]["versions"]):
-        with col:
-            v = scores.get(version["style"])
-            title = version["style"]
-            if version["style"] == critique.get("best_style"):
-                title += " ★"
-            st.markdown(f"**{title}**")
-            if v:
-                st.caption(f"voice={v['voice']} format={v['format']} facts={v['facts']}  avg={v['average']}"
-                           + ("  PASS" if v["passed"] else "  FAIL"))
-            # dir="rtl" כדי שהעברית תוצג נכון. html.escape כדי שטקסט מהמודל לא יפורש כ-HTML
-            text = html.escape(version["text"]).replace("\n", "<br>")
-            st.markdown(f'<div {RTL}>{text}</div>', unsafe_allow_html=True)
-            if v:
-                st.markdown(
-                    f'<div dir="rtl" style="text-align:right; opacity:0.7; margin-top:0.8em; '
-                    f'border-right:3px solid gray; padding-right:0.6em">'
-                    f'<b>המבקר:</b> {html.escape(v["feedback"])}</div>',
-                    unsafe_allow_html=True,
-                )
-    tags = result["drafts"].get("hashtags", [])
-    if tags:
-        st.caption(" ".join(tags))
+    render_versions(result["drafts"], result.get("critique"))
 elif row["status"] == "running":
     st.info("Run has not finished, so there are no results to show")

@@ -135,34 +135,39 @@ def build_graph():
     return graph.compile()
 
 
-def run_pipeline(song, artist_id=ARTIST_ID):
+def stream_pipeline(song, artist_id=ARTIST_ID):
+    """מריץ את הגרף ומחזיר אירוע אחרי כל צומת: (שם הצומת, העדכון שלו).
+    generator: הקוד שקורא לו מקבל כל שלב ברגע שהוא מסתיים, ולא רק בסוף."""
     app = build_graph()
     run_id = new_run_id()
     start_run(run_id, artist_id, song)
     start = time.time()
+    state = {
+        "artist_id": artist_id,
+        "run_id": run_id,
+        "song": song,
+        "research": None,
+        "drafts": None,
+        "critique": None,
+        "revisions": 0,
+        "best_scores": [],
+        "best_drafts": None,
+        "best_critique": None,
+        "flagged": False,
+        "flag_reason": None,
+    }
+    yield "start", {"run_id": run_id}
 
     try:
-        result = app.invoke(
-            {
-                "artist_id": artist_id,
-                "run_id": run_id,
-                "song": song,
-                "research": None,
-                "drafts": None,
-                "critique": None,
-                "revisions": 0,
-                "best_scores": [],
-                "best_drafts": None,
-                "best_critique": None,
-                "flagged": False,
-                "flag_reason": None,
-            },
-            config={"recursion_limit": 15},
-        )
-    except KeyboardInterrupt:
-        # Ctrl+C הוא לא Exception רגיל (הוא BaseException), אז צריך לתפוס אותו בנפרד
+        # stream_mode="updates": אחרי כל צומת מקבלים {שם הצומת: העדכון שהוא החזיר}
+        for chunk in app.stream(dict(state), config={"recursion_limit": 15}, stream_mode="updates"):
+            for node, update in chunk.items():
+                state.update(update or {})
+                yield node, update
+    except (KeyboardInterrupt, GeneratorExit):
+        # Ctrl+C בטרמינל, או עצירה מהממשק (רענון הדף סוגר את ה-generator)
         finish_run(run_id, "stopped", int((time.time() - start) * 1000),
-                   flag_reason="stopped by user (Ctrl+C)")
+                   flag_reason="stopped by user")
         raise
     except Exception as e:
         # כל קריסה נרשמת בטבלת runs לפני שהיא ממשיכה למעלה
@@ -171,28 +176,35 @@ def run_pipeline(song, artist_id=ARTIST_ID):
         raise
 
     # לאדם נשלח הסבב עם הציון הגבוה ביותר. אם המבקר נכשל, אין ציונים, אז שולחים את הטיוטה האחרונה
-    critique = result["best_critique"]
-    drafts = result["best_drafts"] if critique else result["drafts"]
+    critique = state["best_critique"]
+    drafts = state["best_drafts"] if critique else state["drafts"]
     best = best_version(critique) if critique else None
     summary = {
         "drafts": drafts,
         "critique": critique,
-        "revisions": result["revisions"],
-        "best_scores": result["best_scores"],
-        "flagged": result["flagged"],
-        "flag_reason": result["flag_reason"],
+        "revisions": state["revisions"],
+        "best_scores": state["best_scores"],
+        "flagged": state["flagged"],
+        "flag_reason": state["flag_reason"],
     }
     total_cost = finish_run(
         run_id,
-        status="flagged" if result["flagged"] else "approved",
+        status="flagged" if state["flagged"] else "approved",
         duration_ms=int((time.time() - start) * 1000),
-        revisions=result["revisions"],
+        revisions=state["revisions"],
         best_style=critique["best_style"] if critique else None,
         best_average=best["average"] if best else None,
-        flag_reason=result["flag_reason"],
+        flag_reason=state["flag_reason"],
         result=summary,
     )
-    return run_id, summary, total_cost
+    yield "done", {"run_id": run_id, "summary": summary, "total_cost": total_cost}
+
+
+def run_pipeline(song, artist_id=ARTIST_ID):
+    # אותה הרצה, בלי להציג שלבים: מחכים לאירוע האחרון ומחזירים את התוצאה
+    for event, data in stream_pipeline(song, artist_id):
+        if event == "done":
+            return data["run_id"], data["summary"], data["total_cost"]
 
 
 if __name__ == "__main__":
