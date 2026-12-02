@@ -49,6 +49,26 @@ def init_db():
             )
         """)
 
+        # שורה אחת לכל הרצה של ה-pipeline. llm_calls מקושרת אליה דרך run_id
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS runs (
+                run_id TEXT PRIMARY KEY,
+                started_at TEXT NOT NULL,
+                finished_at TEXT,
+                artist_id TEXT NOT NULL,
+                song TEXT NOT NULL,
+                status TEXT NOT NULL,
+                revisions INTEGER,
+                best_style TEXT,
+                best_average REAL,
+                flag_reason TEXT,
+                total_cost_usd REAL,
+                duration_ms INTEGER,
+                result_json TEXT,
+                human_decision TEXT
+            )
+        """)
+
         # מיגרציות: עמודות שנוספו אחרי שהטבלה כבר נוצרה
         add_column_if_missing(conn, "llm_calls", "run_id", "TEXT")
         add_column_if_missing(conn, "llm_calls", "error_type", "TEXT")
@@ -133,3 +153,42 @@ def save_draft(artist_id, call_id, song, data):
                 json.dumps(data, ensure_ascii=False),
             ),
         )
+
+
+def start_run(run_id, artist_id, song):
+    # נרשם כבר בהתחלה עם status='running'.
+    # אם התוכנית קורסת באמצע, השורה נשארת 'running' ורואים שמשהו נתקע.
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            """INSERT INTO runs (run_id, started_at, artist_id, song, status)
+               VALUES (?, ?, ?, ?, 'running')""",
+            (run_id, datetime.now().isoformat(timespec="seconds"), artist_id, song),
+        )
+
+
+def finish_run(run_id, status, duration_ms, revisions=None, best_style=None,
+               best_average=None, flag_reason=None, result=None):
+    with sqlite3.connect(DB_PATH) as conn:
+        # העלות הכוללת מחושבת מהקריאות עצמן, לא מועברת מבחוץ. מקור אמת אחד.
+        total_cost = conn.execute(
+            "SELECT COALESCE(SUM(cost_usd), 0) FROM llm_calls WHERE run_id = ?", (run_id,)
+        ).fetchone()[0]
+        conn.execute(
+            """UPDATE runs SET finished_at = ?, status = ?, revisions = ?, best_style = ?,
+                   best_average = ?, flag_reason = ?, total_cost_usd = ?, duration_ms = ?,
+                   result_json = ?
+               WHERE run_id = ?""",
+            (
+                datetime.now().isoformat(timespec="seconds"),
+                status,
+                revisions,
+                best_style,
+                best_average,
+                flag_reason,
+                total_cost,
+                duration_ms,
+                json.dumps(result, ensure_ascii=False) if result is not None else None,
+                run_id,
+            ),
+        )
+    return total_cost
