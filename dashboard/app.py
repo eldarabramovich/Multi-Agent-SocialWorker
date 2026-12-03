@@ -1,5 +1,6 @@
 # הפעלה מתיקיית השורש של הפרויקט:
 #   streamlit run dashboard/app.py
+import json
 import sys
 from pathlib import Path
 
@@ -71,7 +72,7 @@ with right:
 
 # ---------- הרצות ----------
 st.subheader("Runs")
-table = runs.drop(columns=["result_json", "song"]).assign(
+table = runs.drop(columns=["result_json", "song", "human_decision"]).assign(
     duration_s=(runs["duration_ms"] / 1000).round(1)
 ).drop(columns=["duration_ms"])
 st.dataframe(table, hide_index=True)
@@ -104,6 +105,20 @@ st.dataframe(
     ],
     hide_index=True,
 )
+
+if isinstance(row["human_decision"], str):
+    decision = json.loads(row["human_decision"])
+    st.markdown(f"**Human decision:** {decision['decision']} ({decision['decided_at']})")
+    if decision["decision"] == "edited":
+        left, right = st.columns(2)
+        with left:
+            st.caption("What the agents wrote")
+            rtl(decision["original"])
+        with right:
+            st.caption("What the human would post")
+            rtl(decision["text"])
+    elif decision["decision"] == "rejected":
+        rtl(f"סיבת הדחייה: {decision['reason']}")
 
 if result and result.get("drafts"):
     if result.get("best_scores"):

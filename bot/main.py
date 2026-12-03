@@ -5,9 +5,10 @@ import logging
 import os
 
 from dotenv import load_dotenv
-from telegram import Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import (
     Application,
+    CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
     ConversationHandler,
@@ -15,6 +16,7 @@ from telegram.ext import (
     filters,
 )
 
+from core.logger import load_run_result, save_human_decision
 from pipeline import run_pipeline
 
 load_dotenv()
@@ -40,6 +42,26 @@ ASK_TOPIC, ASK_DETAILS = range(2)
 
 # ---------- עזרים ----------
 
+def best_text(summary):
+    """מחזיר (סגנון, טקסט) של הגרסה שנשלחה לאדם"""
+    critique, drafts = summary["critique"], summary["drafts"]
+    if critique:
+        style = critique["best_style"]
+    else:
+        style = drafts["versions"][0]["style"]  # המבקר נכשל: אין ציון, לוקחים את הראשונה
+    text = next(v["text"] for v in drafts["versions"] if v["style"] == style)
+    return style, text
+
+
+def decision_buttons(run_id):
+    # callback_data: מה שטלגרם מחזיר לבוט כשלוחצים. מכיל את run_id כדי לדעת על איזו הרצה מדובר
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("✅ אישור", callback_data=f"approve:{run_id}"),
+        InlineKeyboardButton("✏️ עריכה", callback_data=f"edit:{run_id}"),
+        InlineKeyboardButton("❌ דחייה", callback_data=f"reject:{run_id}"),
+    ]])
+
+
 def format_result(run_id, summary, cost):
     critique = summary["critique"]
     drafts = summary["drafts"]
@@ -51,13 +73,11 @@ def format_result(run_id, summary, cost):
     if not drafts:
         return f"{header}\n\nלא נוצרו טיוטות. run_id: {run_id}"
 
+    style, text = best_text(summary)
     if critique:
-        best = next(v for v in critique["versions"] if v["style"] == critique["best_style"])
-        text = next(v["text"] for v in drafts["versions"] if v["style"] == critique["best_style"])
-        score = f"הגרסה הטובה ביותר: {critique['best_style']} (ממוצע {best['average']})"
+        best = next(v for v in critique["versions"] if v["style"] == style)
+        score = f"הגרסה הטובה ביותר: {style} (ממוצע {best['average']})"
     else:
-        # המבקר נכשל: אין ציונים, שולחים את הגרסה הראשונה
-        text = drafts["versions"][0]["text"]
         score = "המבקר נכשל, אין ציון"
 
     tags = " ".join(drafts.get("hashtags", []))
@@ -77,7 +97,62 @@ async def run_and_reply(update: Update, context: ContextTypes.DEFAULT_TYPE, song
         log.exception("Pipeline failed")
         await update.message.reply_text(f"❌ ההרצה נכשלה: {type(e).__name__}")
         return
-    await update.message.reply_text(format_result(run_id, summary, cost))
+    buttons = decision_buttons(run_id) if summary["drafts"] else None
+    await update.message.reply_text(format_result(run_id, summary, cost), reply_markup=buttons)
+
+
+# ---------- ההחלטה של האדם ----------
+
+async def on_decision(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    # חובה לענות ללחיצה, אחרת בטלגרם הכפתור נשאר "טוען"
+    await query.answer()
+    if update.effective_chat.id not in ALLOWED_CHAT_IDS:
+        return
+
+    action, run_id = query.data.split(":", 1)
+    result = load_run_result(run_id)
+    if result is None or not result.get("drafts"):
+        await query.message.reply_text("לא מצאתי את ההרצה הזאת.")
+        return
+    style, text = best_text(result)
+
+    # מורידים את הכפתורים מההודעה, כדי שלא ילחצו פעמיים
+    await query.edit_message_reply_markup(reply_markup=None)
+
+    if action == "approve":
+        save_human_decision(run_id, {
+            "decision": "approved", "style": style, "original": text, "text": text,
+            "chat_id": update.effective_chat.id,
+        })
+        log.info(f"Run {run_id} approved")
+        await query.message.reply_text("✅ נשמר כמאושר")
+        return
+
+    # עריכה ודחייה צריכות עוד הודעה מהמשתמש. זוכרים מה מחכה לתשובה
+    context.user_data["awaiting"] = {"action": action, "run_id": run_id, "style": style, "original": text}
+    if action == "edit":
+        await query.message.reply_text("שלח לי את הגרסה המתוקנת, כמו שהיית מעלה אותה ✏️")
+    else:
+        await query.message.reply_text("מה לא עבד? משפט אחד מספיק, זה עוזר לי ללמוד 🙏")
+
+
+async def handle_followup(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    awaiting = context.user_data.pop("awaiting")
+    reply = update.message.text.strip()
+    decision = {
+        "style": awaiting["style"], "original": awaiting["original"],
+        "chat_id": update.effective_chat.id,
+    }
+    if awaiting["action"] == "edit":
+        # העריכה היא הנתון הכי שווה: ההבדל בין מה שהסוכן כתב למה שהאמן באמת היה מעלה
+        decision.update({"decision": "edited", "text": reply})
+        await update.message.reply_text("✏️ נשמרה הגרסה המתוקנת")
+    else:
+        decision.update({"decision": "rejected", "reason": reply})
+        await update.message.reply_text("❌ נשמר כנדחה, עם הסיבה")
+    save_human_decision(awaiting["run_id"], decision)
+    log.info(f"Run {awaiting['run_id']} {decision['decision']}")
 
 
 # ---------- הפקודות ----------
@@ -101,6 +176,11 @@ async def new_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def got_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # אם הבוט מחכה לעריכה או לסיבת דחייה, ההודעה הזאת היא התשובה ולא פוסט חדש
+    if "awaiting" in context.user_data:
+        await handle_followup(update, context)
+        return ConversationHandler.END
+
     topic = update.message.text.strip()
     # context.user_data: זיכרון קטן לכל משתמש, שנשמר בין ההודעות של אותה שיחה
     context.user_data["topic"] = topic
@@ -129,7 +209,7 @@ async def skip_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    context.user_data.clear()
+    context.user_data.clear()  # כולל עריכה או דחייה שחיכו לתשובה
     await update.message.reply_text("בוטל.")
     return ConversationHandler.END
 
@@ -168,6 +248,9 @@ def main():
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(conversation)
+    app.add_handler(CallbackQueryHandler(on_decision, pattern=r"^(approve|edit|reject):"))
+    # /cancel גם מחוץ לשיחה, למשל כשהבוט מחכה לעריכה או לסיבת דחייה
+    app.add_handler(CommandHandler("cancel", cancel, filters=allowed))
     app.add_handler(MessageHandler(~allowed, unauthorized))
 
     log.info("Bot is running. Press Ctrl+C to stop")

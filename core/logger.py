@@ -192,3 +192,22 @@ def finish_run(run_id, status, duration_ms, revisions=None, best_style=None,
             ),
         )
     return total_cost
+
+
+def load_run_result(run_id):
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute("SELECT result_json FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+    if row is None or row[0] is None:
+        return None
+    return json.loads(row[0])
+
+
+def save_human_decision(run_id, decision):
+    # ההחלטה של האדם נשמרת בנפרד מה-status של המבקר: אלה שני שופטים שונים,
+    # ובהמשך נשווה ביניהם כדי לכייל את המבקר
+    decision["decided_at"] = datetime.now().isoformat(timespec="seconds")
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            "UPDATE runs SET human_decision = ? WHERE run_id = ?",
+            (json.dumps(decision, ensure_ascii=False), run_id),
+        )
