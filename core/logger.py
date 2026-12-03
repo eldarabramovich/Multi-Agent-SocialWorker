@@ -267,3 +267,15 @@ def exclude_from_memory(run_id):
             (json.dumps(decision, ensure_ascii=False), run_id),
         )
     return True
+
+
+def close_stuck_run(run_id):
+    """סגירה ידנית של הרצה תקועה (acknowledge). רק הרצה ב-running: לא סוגרים בטעות הרצה שנגמרה"""
+    with sqlite3.connect(DB_PATH) as conn:
+        cursor = conn.execute(
+            """UPDATE runs SET status = 'stopped', updated_at = ?,
+                   flag_reason = 'stuck run closed manually'
+               WHERE run_id = ? AND status = 'running'""",
+            (now(), run_id),
+        )
+    return cursor.rowcount == 1

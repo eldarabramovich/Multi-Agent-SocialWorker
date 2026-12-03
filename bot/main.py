@@ -17,7 +17,7 @@ from telegram.ext import (
     filters,
 )
 
-from core.logger import exclude_from_memory, list_stuck_runs, list_undecided_runs
+from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs
 from core.notify import send_alert
 from pipeline import MAX_HUMAN_ROUNDS, last_event, pending_question, resume_pipeline, stream_pipeline
 
@@ -226,6 +226,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/new – פוסט חדש\n"
         "/pending – פוסטים שמחכים להחלטה\n"
         "/forget <run_id> – לא ללמוד מהחלטה שהייתה טעות\n"
+        "/close <run_id> – לסגור הרצה תקועה\n"
         "/cancel – ביטול"
     )
 
@@ -254,6 +255,19 @@ async def forget(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"🧹 לא אלמד מההחלטה על {run_id}")
     else:
         await update.message.reply_text("לא מצאתי החלטה על ההרצה הזאת.")
+
+
+async def close(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # acknowledge: בדקת את ההתראה, הבנת מה קרה, וסוגר אותה
+    if not context.args:
+        await update.message.reply_text("שימוש: /close <run_id>")
+        return
+    run_id = context.args[0]
+    if await asyncio.to_thread(close_stuck_run, run_id):
+        log.info(f"Stuck run {run_id} closed manually")
+        await update.message.reply_text(f"✅ ההרצה {run_id} נסגרה ידנית")
+    else:
+        await update.message.reply_text("לא מצאתי הרצה תקועה עם ה-run_id הזה.")
 
 
 async def new_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -316,7 +330,10 @@ async def watchdog(app: Application):
         try:
             stuck = await asyncio.to_thread(list_stuck_runs)
             for run_id in set(stuck) - alerted:
-                await asyncio.to_thread(send_alert, f"Run {run_id} is stuck in 'running' for over 10 minutes")
+                await asyncio.to_thread(
+                    send_alert,
+                    f"Run {run_id} is stuck in 'running' for over 10 minutes.\nAfter checking, close it with: /close {run_id}",
+                )
                 alerted.add(run_id)
         except Exception:
             log.exception("Watchdog check failed")  # השומר עצמו לא אמור להפיל את הבוט
@@ -357,6 +374,7 @@ def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("pending", pending, filters=allowed))
     app.add_handler(CommandHandler("forget", forget, filters=allowed))
+    app.add_handler(CommandHandler("close", close, filters=allowed))
     app.add_handler(conversation)
     app.add_handler(CallbackQueryHandler(on_decision, pattern=r"^(approve|edit|reject):"))
     app.add_handler(CallbackQueryHandler(on_confirm, pattern=r"^confirm_(post|note):"))
