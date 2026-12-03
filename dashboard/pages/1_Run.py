@@ -77,7 +77,7 @@ for event, data in stream_pipeline(song.strip()):
         st.header("Result")
         if event == "waiting":
             st.info("⏸ The run is paused, waiting for a human decision. "
-                    f"Decide in the terminal: python -m pipeline --resume {data['run_id']}")
+                    f"Decide in Telegram with /pending, or: python -m pipeline --resume {data['run_id']}")
         if summary["flagged"]:
             st.warning(f"Flagged for human review · cost ${data['total_cost']:.3f}")
         else:

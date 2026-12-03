@@ -221,3 +221,16 @@ def save_human_decision(run_id, decision):
 def set_run_status(run_id, status):
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute("UPDATE runs SET status = ? WHERE run_id = ?", (status, run_id))
+
+
+def list_undecided_runs(limit=10):
+    # הרצות שהמבקר כבר סיים איתן, אבל אין עדיין החלטה של אדם.
+    # חלקן מחכות באמת, וחלקן ישנות מלפני שהיה checkpoint. הבוט בודק את זה מול הגרף
+    with sqlite3.connect(DB_PATH) as conn:
+        rows = conn.execute(
+            """SELECT run_id FROM runs
+               WHERE status IN ('approved', 'flagged') AND human_decision IS NULL
+               ORDER BY started_at DESC LIMIT ?""",
+            (limit,),
+        ).fetchall()
+    return [r[0] for r in rows]

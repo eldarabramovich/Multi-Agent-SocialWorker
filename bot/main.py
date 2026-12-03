@@ -1,4 +1,4 @@
-# בוט טלגרם – שלב 4, צעד 2: מריצים את הסוכנים מהבוט.
+# בוט טלגרם – שלב 4: הרצת הסוכנים והחלטת אדם דרך interrupt ו-checkpoint.
 # הפעלה מתיקיית השורש:  python -m bot.main
 import asyncio
 import logging
@@ -16,8 +16,8 @@ from telegram.ext import (
     filters,
 )
 
-from core.logger import load_run_result, save_human_decision
-from pipeline import run_pipeline
+from core.logger import list_undecided_runs
+from pipeline import MAX_HUMAN_ROUNDS, last_event, pending_question, resume_pipeline, stream_pipeline
 
 load_dotenv()
 
@@ -29,7 +29,7 @@ ALLOWED_CHAT_IDS = {
     int(x) for x in os.getenv("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",") if x.strip()
 }
 
-# תיאור קצר מזה כנראה חסר פרטים, ואז הסוכן ממציא. ראינו את זה בהרצה עם "הרכב לייב"
+# תיאור קצר מזה כנראה חסר פרטים, ואז הסוכן ממציא
 MIN_WORDS = 10
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
@@ -40,18 +40,7 @@ log = logging.getLogger("bot")
 ASK_TOPIC, ASK_DETAILS = range(2)
 
 
-# ---------- עזרים ----------
-
-def best_text(summary):
-    """מחזיר (סגנון, טקסט) של הגרסה שנשלחה לאדם"""
-    critique, drafts = summary["critique"], summary["drafts"]
-    if critique:
-        style = critique["best_style"]
-    else:
-        style = drafts["versions"][0]["style"]  # המבקר נכשל: אין ציון, לוקחים את הראשונה
-    text = next(v["text"] for v in drafts["versions"] if v["style"] == style)
-    return style, text
-
+# ---------- תצוגה ----------
 
 def decision_buttons(run_id):
     # callback_data: מה שטלגרם מחזיר לבוט כשלוחצים. מכיל את run_id כדי לדעת על איזו הרצה מדובר
@@ -62,43 +51,71 @@ def decision_buttons(run_id):
     ]])
 
 
-def format_result(run_id, summary, cost):
-    critique = summary["critique"]
-    drafts = summary["drafts"]
-    if summary["flagged"]:
-        header = f"⚠️ צריך את העין שלך\n{summary['flag_reason']}"
+def format_question(run_id, question):
+    """ההודעה שהאדם רואה כשהגרף עוצר. question הוא מה שהועבר ל-interrupt() בצומת human"""
+    if question["human_rounds"] > 0:
+        header = f"✏️ גרסה חדשה לפי ההערה שלך (סבב {question['human_rounds']} מתוך {MAX_HUMAN_ROUNDS})"
+    elif question["flagged"]:
+        header = f"⚠️ צריך את העין שלך\n{question['flag_reason']}"
     else:
         header = "✅ המבקר אישר"
+    score = f"ממוצע {question['average']}" if question["average"] is not None else "בלי ציון"
+    tags = " ".join(question["hashtags"])
+    return f"{header}\n{question['style']} · {score}\n\n{question['text']}\n\n{tags}\n\nrun_id: {run_id}"
 
-    if not drafts:
-        return f"{header}\n\nלא נוצרו טיוטות. run_id: {run_id}"
 
-    style, text = best_text(summary)
-    if critique:
-        best = next(v for v in critique["versions"] if v["style"] == style)
-        score = f"הגרסה הטובה ביותר: {style} (ממוצע {best['average']})"
+async def send_question(message, run_id, question):
+    await message.reply_text(format_question(run_id, question), reply_markup=decision_buttons(run_id))
+
+
+async def show_outcome(message, event, data):
+    """מה עושים עם האירוע האחרון של הגרף: עוד שאלה לאדם, או סוף"""
+    run_id = data["run_id"]
+    if event == "waiting":
+        await send_question(message, run_id, data["question"])
+        return
+    decision = data["summary"]["human_decision"]
+    cost = f"${data['total_cost']:.3f}"
+    if decision is None:
+        await message.reply_text(f"לא נוצרו טיוטות. run_id: {run_id} · {cost}")
+    elif decision["decision"] == "approved":
+        await message.reply_text(f"✅ אושר ונשמר · {cost}")
+    elif decision["decision"] == "edited":
+        await message.reply_text(f"✏️ הגרסה שלך נשמרה · {cost}")
     else:
-        score = "המבקר נכשל, אין ציון"
-
-    tags = " ".join(drafts.get("hashtags", []))
-    return f"{header}\n{score}\n\n{text}\n\n{tags}\n\nrun_id: {run_id} · ${cost:.3f}"
+        await message.reply_text(f"❌ נדחה {MAX_HUMAN_ROUNDS + 1} פעמים, ההרצה נסגרה · {cost}")
 
 
-async def run_and_reply(update: Update, context: ContextTypes.DEFAULT_TYPE, song: str):
+# ---------- הרצה והמשך ----------
+
+async def run_new(update: Update, context: ContextTypes.DEFAULT_TYPE, song: str):
     await update.message.reply_text("מריץ את הסוכנים 🎤 זה לוקח בערך חצי דקה עד דקה...")
-    log.info(f"Running pipeline for chat_id={update.effective_chat.id}")
+    log.info(f"New run for chat_id={update.effective_chat.id}")
     try:
-        # run_pipeline הוא קוד רגיל (לא async) שרץ עד דקה.
-        # אם נקרא לו ישירות, כל הבוט קופא: הוא לא שומר על החיבור לטלגרם ולא עושה כלום אחר.
-        # asyncio.to_thread מריץ אותו ב-thread נפרד, והבוט ממשיך לנשום בזמן ההמתנה.
-        run_id, summary, cost = await asyncio.to_thread(run_pipeline, song)
+        # הגרף הוא קוד רגיל (לא async) שרץ עד דקה. to_thread מריץ אותו ב-thread נפרד,
+        # כדי שהבוט ימשיך לנשום בזמן ההמתנה. הוא רץ עד שהגרף עוצר לאדם (waiting)
+        event, data = await asyncio.to_thread(last_event, stream_pipeline(song))
     except Exception as e:
         # ההרצה כבר נרשמה בטבלת runs עם status='error'. כאן רק מודיעים למשתמש
         log.exception("Pipeline failed")
         await update.message.reply_text(f"❌ ההרצה נכשלה: {type(e).__name__}")
         return
-    buttons = decision_buttons(run_id) if summary["drafts"] else None
-    await update.message.reply_text(format_result(run_id, summary, cost), reply_markup=buttons)
+    await show_outcome(update.message, event, data)
+
+
+async def resume(message, run_id, decision):
+    """ממשיך את הגרף מה-checkpoint עם ההחלטה של האדם"""
+    try:
+        event, data = await asyncio.to_thread(last_event, resume_pipeline(run_id, decision))
+    except ValueError:
+        # ההרצה כבר הוחלטה, או שהיא מלפני שהיה checkpoint
+        await message.reply_text("ההרצה הזאת כבר לא מחכה להחלטה.")
+        return
+    except Exception as e:
+        log.exception("Resume failed")
+        await message.reply_text(f"❌ ההמשך נכשל: {type(e).__name__}")
+        return
+    await show_outcome(message, event, data)
 
 
 # ---------- ההחלטה של האדם ----------
@@ -111,48 +128,34 @@ async def on_decision(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     action, run_id = query.data.split(":", 1)
-    result = load_run_result(run_id)
-    if result is None or not result.get("drafts"):
-        await query.message.reply_text("לא מצאתי את ההרצה הזאת.")
-        return
-    style, text = best_text(result)
-
     # מורידים את הכפתורים מההודעה, כדי שלא ילחצו פעמיים
     await query.edit_message_reply_markup(reply_markup=None)
 
     if action == "approve":
-        save_human_decision(run_id, {
-            "decision": "approved", "style": style, "original": text, "text": text,
-            "chat_id": update.effective_chat.id,
-        })
         log.info(f"Run {run_id} approved")
-        await query.message.reply_text("✅ נשמר כמאושר")
+        await resume(query.message, run_id, {"decision": "approved", "chat_id": update.effective_chat.id})
         return
 
     # עריכה ודחייה צריכות עוד הודעה מהמשתמש. זוכרים מה מחכה לתשובה
-    context.user_data["awaiting"] = {"action": action, "run_id": run_id, "style": style, "original": text}
+    context.user_data["awaiting"] = {"action": action, "run_id": run_id}
     if action == "edit":
         await query.message.reply_text("שלח לי את הגרסה המתוקנת, כמו שהיית מעלה אותה ✏️")
     else:
-        await query.message.reply_text("מה לא עבד? משפט אחד מספיק, זה עוזר לי ללמוד 🙏")
+        await query.message.reply_text("מה לא עבד? משפט אחד מספיק, אני אכתוב גרסה חדשה לפי זה 🙏")
 
 
 async def handle_followup(update: Update, context: ContextTypes.DEFAULT_TYPE):
     awaiting = context.user_data.pop("awaiting")
     reply = update.message.text.strip()
-    decision = {
-        "style": awaiting["style"], "original": awaiting["original"],
-        "chat_id": update.effective_chat.id,
-    }
+    chat_id = update.effective_chat.id
     if awaiting["action"] == "edit":
         # העריכה היא הנתון הכי שווה: ההבדל בין מה שהסוכן כתב למה שהאמן באמת היה מעלה
-        decision.update({"decision": "edited", "text": reply})
-        await update.message.reply_text("✏️ נשמרה הגרסה המתוקנת")
+        decision = {"decision": "edited", "text": reply, "chat_id": chat_id}
     else:
-        decision.update({"decision": "rejected", "reason": reply})
-        await update.message.reply_text("❌ נשמר כנדחה, עם הסיבה")
-    save_human_decision(awaiting["run_id"], decision)
+        decision = {"decision": "rejected", "reason": reply, "chat_id": chat_id}
+        await update.message.reply_text("כותב גרסה חדשה לפי ההערה שלך...")
     log.info(f"Run {awaiting['run_id']} {decision['decision']}")
+    await resume(update.message, awaiting["run_id"], decision)
 
 
 # ---------- הפקודות ----------
@@ -166,8 +169,23 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "היי! אני BandMate 🎤\n"
         "כתוב לי על מה הפוסט, ואני אכין גרסה.\n"
-        "/new – פוסט חדש\n/cancel – ביטול"
+        "/new – פוסט חדש\n"
+        "/pending – פוסטים שמחכים להחלטה\n"
+        "/cancel – ביטול"
     )
+
+
+async def pending(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # הרצות שהתחילו בכל מקום (דשבורד, טרמינל, הבוט) ועצרו לאדם.
+    # בזכות ה-checkpoint, אפשר להמשיך כל אחת מהן מכאן
+    found = 0
+    for run_id in list_undecided_runs():
+        question = await asyncio.to_thread(pending_question, run_id)
+        if question:
+            await send_question(update.message, run_id, question)
+            found += 1
+    if not found:
+        await update.message.reply_text("אין פוסטים שמחכים להחלטה 👌")
 
 
 async def new_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -193,23 +211,24 @@ async def got_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return ASK_DETAILS
 
-    await run_and_reply(update, context, topic)
+    await run_new(update, context, topic)
     return ConversationHandler.END
 
 
 async def got_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
     song = context.user_data["topic"] + "\n" + update.message.text.strip()
-    await run_and_reply(update, context, song)
+    await run_new(update, context, song)
     return ConversationHandler.END
 
 
 async def skip_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await run_and_reply(update, context, context.user_data["topic"])
+    await run_new(update, context, context.user_data["topic"])
     return ConversationHandler.END
 
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    context.user_data.clear()  # כולל עריכה או דחייה שחיכו לתשובה
+    # מבטל רק את השיחה בבוט. הרצה שעצרה לאדם נשארת שמורה, ואפשר לחזור אליה עם /pending
+    context.user_data.clear()
     await update.message.reply_text("בוטל.")
     return ConversationHandler.END
 
@@ -247,6 +266,7 @@ def main():
 
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("pending", pending, filters=allowed))
     app.add_handler(conversation)
     app.add_handler(CallbackQueryHandler(on_decision, pattern=r"^(approve|edit|reject):"))
     # /cancel גם מחוץ לשיחה, למשל כשהבוט מחכה לעריכה או לסיבת דחייה
