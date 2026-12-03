@@ -62,8 +62,11 @@ SYSTEM_PROMPT = f"""
 """ + FORMAT
 
 
-def build_user_message(song, research=None, previous=None, feedback=None):
+def build_user_message(song, research=None, previous=None, feedback=None, memory=None):
     message = f"כתוב פוסט על:\n{song}"
+    if memory:
+        # הזיכרון (שלב 5): מה האמן אישר, ערך ודחה לאחרונה
+        message += "\n\n" + memory
     if research:
         message += (
             "\n\n## טרנדים עדכניים מהחוקר\n"
@@ -82,7 +85,7 @@ def build_user_message(song, research=None, previous=None, feedback=None):
     return message
 
 
-def write_post(song, run_id=None, research=None, previous=None, feedback=None):
+def write_post(song, run_id=None, research=None, previous=None, feedback=None, memory=None):
     if run_id is None:
         run_id = new_run_id()
 
@@ -92,7 +95,7 @@ def write_post(song, run_id=None, research=None, previous=None, feedback=None):
             model=MODEL,
             max_tokens=MAX_TOKENS,
             system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": build_user_message(song, research, previous, feedback)}],
+            messages=[{"role": "user", "content": build_user_message(song, research, previous, feedback, memory)}],
             output_config={"format": {"type": "json_schema", "schema": POST_SCHEMA}},
         )
     except anthropic.APIError as e:

@@ -34,6 +34,14 @@ for event, data in stream_pipeline(song.strip()):
     if event == "start":
         st.caption(f"run_id: {data['run_id']}")
 
+    elif event == "memory":
+        size = data.get("memory_size", 0)
+        with st.status(f"Memory: {size} human decisions loaded", state="complete"):
+            if data.get("memory"):
+                rtl(data["memory"])
+            else:
+                st.caption("No human decisions yet")
+
     elif event == "researcher":
         research = data.get("research") or {}
         with st.status("Researcher: trends ready", state="complete"):

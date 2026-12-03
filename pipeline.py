@@ -9,6 +9,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Command, interrupt
 
+from core.memory import load_memory
 from core.logger import new_run_id, start_run, finish_run, save_human_decision, set_run_status
 from core.notify import send_alert
 from core.utils import output_path
@@ -25,6 +26,8 @@ class State(TypedDict):
     artist_id: str
     run_id: str
     song: str
+    memory: str | None          # מה האמן אישר, ערך ודחה לאחרונה (שלב 5)
+    memory_size: int
     research: dict | None
     drafts: dict | None
     critique: dict | None
@@ -79,6 +82,14 @@ def is_plateau(scores):
 
 # ---------- התחנות ----------
 
+def memory_node(state: State):
+    # נטען פעם אחת בתחילת ההרצה ונשמר ב-State (וגם ב-checkpoint):
+    # ככה אפשר לראות בדיוק איזה זיכרון כל הרצה קיבלה
+    memory, size = load_memory(state["artist_id"])
+    print(f"[memory] {size} human decisions loaded")
+    return {"memory": memory, "memory_size": size}
+
+
 def research_node(state: State):
     print("[researcher] starting")
     return {"research": get_research(GENRE, run_id=state["run_id"])}
@@ -98,13 +109,16 @@ def copywriter_node(state: State):
             research=state["research"],
             previous=state["shown_drafts"],
             feedback=feedback,
+            memory=state["memory"],
         )
         return {"drafts": drafts, "human_feedback": None}
 
     # 2. טיוטה ראשונה
     if state["critique"] is None:
         print("[copywriter] first draft")
-        drafts, _ = write_post(state["song"], run_id=state["run_id"], research=state["research"])
+        drafts, _ = write_post(
+            state["song"], run_id=state["run_id"], research=state["research"], memory=state["memory"]
+        )
         return {"drafts": drafts}
 
     # 3. תיקון לפי המבקר
@@ -116,6 +130,7 @@ def copywriter_node(state: State):
         research=state["research"],
         previous=state["drafts"],
         feedback=format_feedback(state["critique"]),
+        memory=state["memory"],
     )
     return {"drafts": drafts, "revisions": revision}
 
@@ -223,13 +238,15 @@ def route_after_human(state: State):
 
 def build_graph(checkpointer=None):
     graph = StateGraph(State)
+    graph.add_node("memory", memory_node)
     graph.add_node("researcher", research_node)
     graph.add_node("copywriter", copywriter_node)
     graph.add_node("critic", critic_node)
     graph.add_node("flag", flag_node)
     graph.add_node("human", human_node)
 
-    graph.add_edge(START, "researcher")
+    graph.add_edge(START, "memory")
+    graph.add_edge("memory", "researcher")
     graph.add_edge("researcher", "copywriter")
     graph.add_edge("copywriter", "critic")
     graph.add_conditional_edges(
@@ -269,6 +286,7 @@ def make_summary(state):
         "drafts": drafts,
         "critique": critique,
         "revisions": state["revisions"],
+        "memory_size": state.get("memory_size", 0),
         "best_scores": state["best_scores"],
         "flagged": state["flagged"],
         "flag_reason": state["flag_reason"],
@@ -337,6 +355,8 @@ def stream_pipeline(song, artist_id=ARTIST_ID):
         "artist_id": artist_id,
         "run_id": run_id,
         "song": song,
+        "memory": None,
+        "memory_size": 0,
         "research": None,
         "drafts": None,
         "critique": None,
