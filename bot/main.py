@@ -16,7 +16,8 @@ from telegram.ext import (
     filters,
 )
 
-from core.logger import list_undecided_runs
+from core.logger import list_stuck_runs, list_undecided_runs
+from core.notify import send_alert
 from pipeline import MAX_HUMAN_ROUNDS, last_event, pending_question, resume_pipeline, stream_pipeline
 
 load_dotenv()
@@ -35,6 +36,9 @@ MIN_WORDS = 10
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("bot")
+
+# כל כמה זמן הבוט בודק אם יש הרצות תקועות
+WATCHDOG_EVERY_SECONDS = 300
 
 # המצבים של השיחה. כמו צמתים בגרף: הבוט תמיד יודע באיזה שלב הוא נמצא
 ASK_TOPIC, ASK_DETAILS = range(2)
@@ -238,6 +242,27 @@ async def unauthorized(update: Update, context: ContextTypes.DEFAULT_TYPE):
     log.warning(f"Unauthorized message from chat_id={update.effective_chat.id}")
 
 
+# ---------- שומר (watchdog) ----------
+
+async def watchdog(app: Application):
+    """רץ ברקע כל עוד הבוט פועל, ומתריע על הרצות תקועות. כמו ניטור ב-NOC"""
+    alerted = set()  # כדי לא לשלוח את אותה התראה כל 5 דקות
+    while True:
+        await asyncio.sleep(WATCHDOG_EVERY_SECONDS)
+        try:
+            stuck = await asyncio.to_thread(list_stuck_runs)
+            for run_id in set(stuck) - alerted:
+                await asyncio.to_thread(send_alert, f"Run {run_id} is stuck in 'running' for over 10 minutes")
+                alerted.add(run_id)
+        except Exception:
+            log.exception("Watchdog check failed")  # השומר עצמו לא אמור להפיל את הבוט
+
+
+async def post_init(app: Application):
+    # רץ פעם אחת אחרי שהבוט עלה. create_task מפעיל את השומר ברקע, במקביל לטיפול בהודעות
+    asyncio.create_task(watchdog(app))
+
+
 def main():
     if not TOKEN:
         raise SystemExit("TELEGRAM_BOT_TOKEN is missing in .env")
@@ -264,7 +289,7 @@ def main():
         fallbacks=[CommandHandler("cancel", cancel, filters=allowed)],
     )
 
-    app = Application.builder().token(TOKEN).build()
+    app = Application.builder().token(TOKEN).post_init(post_init).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("pending", pending, filters=allowed))
     app.add_handler(conversation)

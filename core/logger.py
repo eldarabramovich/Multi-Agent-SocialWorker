@@ -1,7 +1,7 @@
 import sqlite3
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 DB_PATH = "data/bandmate.db"
@@ -14,6 +14,10 @@ PRICES = {
 }
 
 WEB_SEARCH_PRICE = 0.01  # 10$ לכל 1,000 חיפושים
+
+
+def now():
+    return datetime.now().isoformat(timespec="seconds")
 
 
 def new_run_id():
@@ -72,6 +76,8 @@ def init_db():
         # מיגרציות: עמודות שנוספו אחרי שהטבלה כבר נוצרה
         add_column_if_missing(conn, "llm_calls", "run_id", "TEXT")
         add_column_if_missing(conn, "llm_calls", "error_type", "TEXT")
+        # מתי ההרצה זזה לאחרונה. הרצה שהמשיכה אחרי יום היא לא "תקועה" רק כי started_at ישן
+        add_column_if_missing(conn, "runs", "updated_at", "TEXT")
 
 
 def add_column_if_missing(conn, table, column, col_type):
@@ -160,9 +166,9 @@ def start_run(run_id, artist_id, song):
     # אם התוכנית קורסת באמצע, השורה נשארת 'running' ורואים שמשהו נתקע.
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute(
-            """INSERT INTO runs (run_id, started_at, artist_id, song, status)
-               VALUES (?, ?, ?, ?, 'running')""",
-            (run_id, datetime.now().isoformat(timespec="seconds"), artist_id, song),
+            """INSERT INTO runs (run_id, started_at, updated_at, artist_id, song, status)
+               VALUES (?, ?, ?, ?, ?, 'running')""",
+            (run_id, now(), now(), artist_id, song),
         )
 
 
@@ -179,12 +185,12 @@ def finish_run(run_id, status, duration_ms=None, revisions=None, best_style=None
         if duration_ms is None:
             duration_ms = calls_ms
         conn.execute(
-            """UPDATE runs SET finished_at = ?, status = ?, revisions = ?, best_style = ?,
-                   best_average = ?, flag_reason = ?, total_cost_usd = ?, duration_ms = ?,
-                   result_json = ?
+            """UPDATE runs SET finished_at = ?, updated_at = finished_at, status = ?, revisions = ?,
+                   best_style = ?, best_average = ?, flag_reason = ?, total_cost_usd = ?,
+                   duration_ms = ?, result_json = ?
                WHERE run_id = ?""",
             (
-                datetime.now().isoformat(timespec="seconds"),
+                now(),
                 status,
                 revisions,
                 best_style,
@@ -220,7 +226,7 @@ def save_human_decision(run_id, decision):
 
 def set_run_status(run_id, status):
     with sqlite3.connect(DB_PATH) as conn:
-        conn.execute("UPDATE runs SET status = ? WHERE run_id = ?", (status, run_id))
+        conn.execute("UPDATE runs SET status = ?, updated_at = ? WHERE run_id = ?", (status, now(), run_id))
 
 
 def list_undecided_runs(limit=10):
@@ -231,6 +237,18 @@ def list_undecided_runs(limit=10):
             """SELECT run_id FROM runs
                WHERE status IN ('approved', 'flagged') AND human_decision IS NULL
                ORDER BY started_at DESC LIMIT ?""",
+            (limit,),
+        ).fetchall()
+    return [r[0] for r in rows]
+
+
+def list_stuck_runs(minutes=10):
+    # 'running' בלי שום תזוזה כבר X דקות: כנראה קרסה או נתקעה
+    limit = (datetime.now() - timedelta(minutes=minutes)).isoformat(timespec="seconds")
+    with sqlite3.connect(DB_PATH) as conn:
+        rows = conn.execute(
+            """SELECT run_id FROM runs
+               WHERE status = 'running' AND COALESCE(updated_at, started_at) < ?""",
             (limit,),
         ).fetchall()
     return [r[0] for r in rows]

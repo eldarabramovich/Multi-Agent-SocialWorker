@@ -1,0 +1,39 @@
+# התראות לטלגרם, מכל מקום במערכת: pipeline, דשבורד, טרמינל.
+# לא דרך הבוט עצמו: שולחים בקשת HTTP ישירה ל-API של טלגרם, כך שזה עובד גם כשהבוט כבוי.
+import json
+import logging
+import os
+import urllib.request
+
+from dotenv import load_dotenv
+
+load_dotenv()
+log = logging.getLogger("notify")
+
+TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+# לאן נשלחות התראות. בדרך כלל ה-chat_id שלך, לא של בסון: התראות הן למפעיל, לא לאמן
+ADMIN_CHAT_ID = os.getenv("TELEGRAM_ADMIN_CHAT_ID")
+
+
+def send_alert(text):
+    """שולח התראה. לעולם לא זורק שגיאה: התראה שנכשלה לא אמורה להפיל את מה שקרה בגללה"""
+    if not TOKEN or not ADMIN_CHAT_ID:
+        print(f"ALERT (Telegram not configured): {text}")
+        return False
+    try:
+        request = urllib.request.Request(
+            f"https://api.telegram.org/bot{TOKEN}/sendMessage",
+            data=json.dumps({"chat_id": ADMIN_CHAT_ID, "text": f"🚨 {text}"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        urllib.request.urlopen(request, timeout=10)
+        return True
+    except Exception as e:
+        print(f"WARNING: could not send alert ({type(e).__name__}): {text}")
+        return False
+
+
+if __name__ == "__main__":
+    # בדיקה: python -m core.notify
+    ok = send_alert("Test alert from BandMate AI")
+    print("sent" if ok else "not sent")

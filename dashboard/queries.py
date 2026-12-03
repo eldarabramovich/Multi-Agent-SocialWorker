@@ -28,13 +28,14 @@ def since(days):
 def load_runs(days=None):
     with connect() as conn:
         df = pd.read_sql_query(
-            """SELECT run_id, started_at, status, revisions, best_style, best_average,
+            """SELECT run_id, started_at, COALESCE(updated_at, started_at) AS updated_at, status, revisions, best_style, best_average,
                       total_cost_usd, duration_ms, flag_reason, song, result_json, human_decision
                FROM runs WHERE started_at >= ? ORDER BY started_at DESC""",
             conn,
             params=(since(days),),
         )
     df["started_at"] = pd.to_datetime(df["started_at"])
+    df["updated_at"] = pd.to_datetime(df["updated_at"])
     # מה האדם החליט: approved / edited / rejected, או ריק אם עוד לא החליט.
     # שימו לב: ערך חסר ב-pandas הוא NaN, ו-NaN נחשב True ב-if. לכן בודקים שזה טקסט
     df["human"] = df["human_decision"].apply(lambda d: json.loads(d)["decision"] if isinstance(d, str) else None)
@@ -56,9 +57,10 @@ def load_calls(days=None):
 
 
 def stuck_runs(runs):
-    # הרצה שעדיין 'running' אחרי 10 דקות כנראה קרסה או נתקעה
+    # הרצה שעדיין 'running' בלי תזוזה 10 דקות כנראה קרסה או נתקעה.
+    # updated_at ולא started_at: הרצה שהמשיכה אחרי החלטה של אדם התחילה מזמן, אבל היא לא תקועה
     limit = datetime.now() - timedelta(minutes=STUCK_AFTER_MINUTES)
-    return runs[(runs["status"] == "running") & (runs["started_at"] < limit)]
+    return runs[(runs["status"] == "running") & (runs["updated_at"] < limit)]
 
 
 def summary(runs, calls):

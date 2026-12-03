@@ -10,6 +10,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.types import Command, interrupt
 
 from core.logger import new_run_id, start_run, finish_run, save_human_decision, set_run_status
+from core.notify import send_alert
 from core.utils import output_path
 from agents.researcher import get_research, GENRE
 from agents.copywriter import write_post, ARTIST_ID
@@ -297,6 +298,7 @@ def _drive(graph_input, run_id):
     except Exception as e:
         # כל קריסה נרשמת בטבלת runs לפני שהיא ממשיכה למעלה
         finish_run(run_id, "error", flag_reason=f"{type(e).__name__}: {e}")
+        send_alert(f"Run {run_id} failed: {type(e).__name__}: {e}")
         raise
 
     # get_state מחזיר את ה-State השמור מה-checkpoint. next לא ריק = הגרף עצר ומחכה
@@ -313,6 +315,10 @@ def _drive(graph_input, run_id):
         flag_reason=state["flag_reason"],
         result=summary,
     )
+
+    if state["critique"] is None and state["drafts"] is not None:
+        # לא קריסה, אבל משהו לא תקין: הטיוטות הגיעו לאדם בלי ביקורת
+        send_alert(f"Run {run_id}: critic failed, drafts went to human without a review")
 
     if snapshot.next:
         yield "waiting", {"run_id": run_id, "question": question, "summary": summary, "total_cost": cost}
