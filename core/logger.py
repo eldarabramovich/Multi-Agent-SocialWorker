@@ -252,3 +252,18 @@ def list_stuck_runs(minutes=10):
             (limit,),
         ).fetchall()
     return [r[0] for r in rows]
+
+
+def exclude_from_memory(run_id):
+    """מסמן החלטה כ"לא ללמוד ממנה". לא מוחקים: ההיסטוריה נשארת, רק הזיכרון מדלג עליה"""
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute("SELECT human_decision FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+        if row is None or row[0] is None:
+            return False
+        decision = json.loads(row[0])
+        decision["excluded"] = True
+        conn.execute(
+            "UPDATE runs SET human_decision = ? WHERE run_id = ?",
+            (json.dumps(decision, ensure_ascii=False), run_id),
+        )
+    return True

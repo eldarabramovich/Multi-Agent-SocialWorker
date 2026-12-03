@@ -33,6 +33,8 @@ def _decisions(artist_id, limit_runs=30):
 
     decisions = []
     for final, result in rows:
+        if json.loads(final).get("excluded"):
+            continue  # מישהו סימן את ההרצה הזאת כטעות (/forget בבוט)
         history = (json.loads(result) or {}).get("human_history") if result else None
         # הרצות מלפני ה-interrupt שמרו רק החלטה אחת, בלי היסטוריה
         items = history if history else [json.loads(final)]

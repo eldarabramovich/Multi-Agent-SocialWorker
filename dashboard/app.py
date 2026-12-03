@@ -109,6 +109,8 @@ st.dataframe(
 if isinstance(row["human_decision"], str):
     decision = json.loads(row["human_decision"])
     st.markdown(f"**Human decision:** {decision['decision']} ({decision['decided_at']})")
+    if decision.get("excluded"):
+        st.caption("Excluded from memory (/forget)")
     if decision["decision"] == "edited":
         left, right = st.columns(2)
         with left:

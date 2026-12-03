@@ -1,6 +1,7 @@
 # בוט טלגרם – שלב 4: הרצת הסוכנים והחלטת אדם דרך interrupt ו-checkpoint.
 # הפעלה מתיקיית השורש:  python -m bot.main
 import asyncio
+import difflib
 import logging
 import os
 
@@ -16,7 +17,7 @@ from telegram.ext import (
     filters,
 )
 
-from core.logger import list_stuck_runs, list_undecided_runs
+from core.logger import exclude_from_memory, list_stuck_runs, list_undecided_runs
 from core.notify import send_alert
 from pipeline import MAX_HUMAN_ROUNDS, last_event, pending_question, resume_pipeline, stream_pipeline
 
@@ -36,6 +37,11 @@ MIN_WORDS = 10
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("bot")
+
+# עריכה שדומה למקור פחות מזה, או קצרה ממנו בהרבה, היא כנראה הערה ולא פוסט.
+# לא חוסמים (אולי באמת כתבו פוסט חדש לגמרי), רק שואלים
+SUSPICIOUS_SIMILARITY = 0.4
+SUSPICIOUS_LENGTH = 0.5
 
 # כל כמה זמן הבוט בודק אם יש הרצות תקועות
 WATCHDOG_EVERY_SECONDS = 300
@@ -143,9 +149,19 @@ async def on_decision(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # עריכה ודחייה צריכות עוד הודעה מהמשתמש. זוכרים מה מחכה לתשובה
     context.user_data["awaiting"] = {"action": action, "run_id": run_id}
     if action == "edit":
-        await query.message.reply_text("שלח לי את הגרסה המתוקנת, כמו שהיית מעלה אותה ✏️")
+        await query.message.reply_text(
+            "שלח לי את הפוסט המלא, כמו שהיית מעלה אותו ✏️\n"
+            "אם אתה רוצה שאני אתקן לפי הערה, עדיף ❌ ולכתוב מה לשנות"
+        )
     else:
         await query.message.reply_text("מה לא עבד? משפט אחד מספיק, אני אכתוב גרסה חדשה לפי זה 🙏")
+
+
+def looks_like_a_note(original, edited):
+    """עריכה שנראית כמו הוראה ("תחליף את האימוג'י") ולא כמו פוסט.
+    difflib משווה שני טקסטים ומחזיר דמיון בין 0 ל-1. בלי מודל, בלי עלות"""
+    similarity = difflib.SequenceMatcher(None, original, edited).ratio()
+    return similarity < SUSPICIOUS_SIMILARITY or len(edited) < len(original) * SUSPICIOUS_LENGTH
 
 
 async def handle_followup(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -153,6 +169,19 @@ async def handle_followup(update: Update, context: ContextTypes.DEFAULT_TYPE):
     reply = update.message.text.strip()
     chat_id = update.effective_chat.id
     if awaiting["action"] == "edit":
+        question = await asyncio.to_thread(pending_question, awaiting["run_id"])
+        if question and looks_like_a_note(question["text"], reply):
+            # לא מנחשים: שואלים. ההחלטה הזאת תלמד את המערכת, אז היא חייבת להיות נכונה
+            context.user_data["confirm"] = {"run_id": awaiting["run_id"], "text": reply}
+            run_id = awaiting["run_id"]
+            await update.message.reply_text(
+                "זה נראה כמו הערה ולא כמו פוסט מלא. למה התכוונת?",
+                reply_markup=InlineKeyboardMarkup([[
+                    InlineKeyboardButton("📝 זה הפוסט", callback_data=f"confirm_post:{run_id}"),
+                    InlineKeyboardButton("🔁 זו הערה, תכתוב מחדש", callback_data=f"confirm_note:{run_id}"),
+                ]]),
+            )
+            return
         # העריכה היא הנתון הכי שווה: ההבדל בין מה שהסוכן כתב למה שהאמן באמת היה מעלה
         decision = {"decision": "edited", "text": reply, "chat_id": chat_id}
     else:
@@ -160,6 +189,27 @@ async def handle_followup(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("כותב גרסה חדשה לפי ההערה שלך...")
     log.info(f"Run {awaiting['run_id']} {decision['decision']}")
     await resume(update.message, awaiting["run_id"], decision)
+
+
+async def on_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    if update.effective_chat.id not in ALLOWED_CHAT_IDS:
+        return
+    await query.edit_message_reply_markup(reply_markup=None)
+    confirm = context.user_data.pop("confirm", None)
+    if confirm is None:
+        await query.message.reply_text("לא מצאתי מה לאשר. נסה שוב עם /pending")
+        return
+    chat_id = update.effective_chat.id
+    if query.data.startswith("confirm_post:"):
+        decision = {"decision": "edited", "text": confirm["text"], "chat_id": chat_id}
+    else:
+        # ההערה הופכת לדחייה עם סיבה: הקופירייטר כותב מחדש לפיה
+        decision = {"decision": "rejected", "reason": confirm["text"], "chat_id": chat_id}
+        await query.message.reply_text("כותב גרסה חדשה לפי ההערה שלך...")
+    log.info(f"Run {confirm['run_id']} {decision['decision']} (after confirmation)")
+    await resume(query.message, confirm["run_id"], decision)
 
 
 # ---------- הפקודות ----------
@@ -175,6 +225,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "כתוב לי על מה הפוסט, ואני אכין גרסה.\n"
         "/new – פוסט חדש\n"
         "/pending – פוסטים שמחכים להחלטה\n"
+        "/forget <run_id> – לא ללמוד מהחלטה שהייתה טעות\n"
         "/cancel – ביטול"
     )
 
@@ -190,6 +241,19 @@ async def pending(update: Update, context: ContextTypes.DEFAULT_TYPE):
             found += 1
     if not found:
         await update.message.reply_text("אין פוסטים שמחכים להחלטה 👌")
+
+
+async def forget(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # תיקון טעות: ההחלטה נשארת ב-DB, אבל הזיכרון לא ילמד ממנה
+    if not context.args:
+        await update.message.reply_text("שימוש: /forget <run_id>\nה-run_id מופיע בסוף כל הודעה של פוסט")
+        return
+    run_id = context.args[0]
+    if await asyncio.to_thread(exclude_from_memory, run_id):
+        log.info(f"Run {run_id} excluded from memory")
+        await update.message.reply_text(f"🧹 לא אלמד מההחלטה על {run_id}")
+    else:
+        await update.message.reply_text("לא מצאתי החלטה על ההרצה הזאת.")
 
 
 async def new_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -292,8 +356,10 @@ def main():
     app = Application.builder().token(TOKEN).post_init(post_init).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("pending", pending, filters=allowed))
+    app.add_handler(CommandHandler("forget", forget, filters=allowed))
     app.add_handler(conversation)
     app.add_handler(CallbackQueryHandler(on_decision, pattern=r"^(approve|edit|reject):"))
+    app.add_handler(CallbackQueryHandler(on_confirm, pattern=r"^confirm_(post|note):"))
     # /cancel גם מחוץ לשיחה, למשל כשהבוט מחכה לעריכה או לסיבת דחייה
     app.add_handler(CommandHandler("cancel", cancel, filters=allowed))
     app.add_handler(MessageHandler(~allowed, unauthorized))
