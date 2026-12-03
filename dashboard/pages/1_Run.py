@@ -69,9 +69,15 @@ for event, data in stream_pipeline(song.strip()):
     elif event == "flag":
         st.warning(data["flag_reason"])
 
-    elif event == "done":
+    elif event == "human":
+        pass  # הצומת הזה רץ רק כשממשיכים הרצה שעצרה, לא בדף הזה
+
+    elif event in ("waiting", "done"):
         summary = data["summary"]
         st.header("Result")
+        if event == "waiting":
+            st.info("⏸ The run is paused, waiting for a human decision. "
+                    f"Decide in the terminal: python -m pipeline --resume {data['run_id']}")
         if summary["flagged"]:
             st.warning(f"Flagged for human review · cost ${data['total_cost']:.3f}")
         else:

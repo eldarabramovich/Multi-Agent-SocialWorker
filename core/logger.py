@@ -166,13 +166,18 @@ def start_run(run_id, artist_id, song):
         )
 
 
-def finish_run(run_id, status, duration_ms, revisions=None, best_style=None,
+def finish_run(run_id, status, duration_ms=None, revisions=None, best_style=None,
                best_average=None, flag_reason=None, result=None):
+    # אפשר לקרוא לה כמה פעמים לאותה הרצה: כשהגרף עוצר לאדם, ושוב כשהוא ממשיך ונגמר
     with sqlite3.connect(DB_PATH) as conn:
-        # העלות הכוללת מחושבת מהקריאות עצמן, לא מועברת מבחוץ. מקור אמת אחד.
-        total_cost = conn.execute(
-            "SELECT COALESCE(SUM(cost_usd), 0) FROM llm_calls WHERE run_id = ?", (run_id,)
-        ).fetchone()[0]
+        # העלות והזמן מחושבים מהקריאות עצמן, לא מועברים מבחוץ. מקור אמת אחד.
+        # הזמן הוא זמן העבודה של המודלים, בלי הזמן שבו ההרצה חיכתה לאדם
+        total_cost, calls_ms = conn.execute(
+            "SELECT COALESCE(SUM(cost_usd), 0), COALESCE(SUM(duration_ms), 0) FROM llm_calls WHERE run_id = ?",
+            (run_id,),
+        ).fetchone()
+        if duration_ms is None:
+            duration_ms = calls_ms
         conn.execute(
             """UPDATE runs SET finished_at = ?, status = ?, revisions = ?, best_style = ?,
                    best_average = ?, flag_reason = ?, total_cost_usd = ?, duration_ms = ?,
@@ -211,3 +216,8 @@ def save_human_decision(run_id, decision):
             "UPDATE runs SET human_decision = ? WHERE run_id = ?",
             (json.dumps(decision, ensure_ascii=False), run_id),
         )
+
+
+def set_run_status(run_id, status):
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute("UPDATE runs SET status = ? WHERE run_id = ?", (status, run_id))
