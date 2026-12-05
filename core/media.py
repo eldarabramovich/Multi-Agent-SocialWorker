@@ -27,7 +27,8 @@ MIN_RATIO, MAX_RATIO = 4 / 5, 1.91
 # ---- וידאו ----
 MIN_SECONDS, MAX_SECONDS = 3, 15 * 60
 REELS_TAB_SECONDS = 90        # ארוך מזה: מתפרסם, אבל אולי לא יופיע בלשונית הרילס
-MAX_VIDEO_MB = 300
+MAX_VIDEO_MB = 300           # המגבלה של אינסטגרם
+CLOUD_VIDEO_MB = 95          # המגבלה של Cloudinary בתוכנית החינמית היא 100MB. משאירים מרווח
 VIDEO_WIDTH = 1080
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v"}
 
@@ -83,15 +84,25 @@ def probe_video(path):
     return {"seconds": int(h) * 3600 + int(m) * 60 + float(s), "width": width, "height": height}
 
 
+def video_bitrate_kbps(seconds):
+    """הקצב המקסימלי שבו הסרטון עדיין ייכנס ב-CLOUD_VIDEO_MB.
+    גודל קובץ = קצב × זמן, ולכן קצב = גודל ÷ זמן (פחות מה שהאודיו לוקח)"""
+    total_kbps = CLOUD_VIDEO_MB * 8 * 1000 / seconds
+    return int(min(8000, total_kbps - 128))  # לא יותר מ-8Mbps, גם בסרטון קצר
+
+
 def prepare_video(path, out_path):
     _, warnings = inspect(path)
+    seconds = probe_video(path)["seconds"]
+    max_kbps = video_bitrate_kbps(seconds)
 
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     command = [
         ffmpeg, "-y", "-i", str(path),
         "-vf", f"scale='min({VIDEO_WIDTH},iw)':-2",   # עד 1080 רוחב, גובה זוגי
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-        "-maxrate", "8M", "-bufsize", "16M", "-pix_fmt", "yuv420p",
+        # crf קובע איכות. maxrate מגביל את הקצב כך שהקובץ ייכנס ב-Cloudinary
+        "-maxrate", f"{max_kbps}k", "-bufsize", f"{max_kbps * 2}k", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "128k", "-ar", "44100",
         "-movflags", "+faststart",   # ה-moov atom בתחילת הקובץ, כמו שאינסטגרם דורש
         str(out_path),
@@ -101,8 +112,8 @@ def prepare_video(path, out_path):
         raise MediaError(f"ffmpeg failed: {result.stderr[-300:]}")
 
     size_mb = Path(out_path).stat().st_size / 1_000_000
-    if size_mb > MAX_VIDEO_MB:
-        raise MediaError(f"video is {size_mb:.0f}MB after conversion, Instagram accepts up to {MAX_VIDEO_MB}MB")
+    if size_mb > min(MAX_VIDEO_MB, CLOUD_VIDEO_MB + 5):
+        raise MediaError(f"video is {size_mb:.0f}MB after conversion, the limit is {CLOUD_VIDEO_MB}MB")
     return {**probe_video(out_path), "size_mb": round(size_mb, 1)}, warnings
 
 
