@@ -15,7 +15,7 @@ from core.instagram import InstagramError
 from core.media import MediaError, inspect
 from core.publisher import cancel_post, create_post, current_account, list_posts, publish_post
 from dashboard.components import render_versions
-from pipeline import last_event, resume_pipeline, stream_pipeline
+from pipeline import MAX_HUMAN_ROUNDS, last_event, resume_pipeline, stream_pipeline
 from dashboard import queries as q
 
 st.set_page_config(page_title="BandMate AI – Publish", layout="wide")
@@ -98,6 +98,7 @@ def dismiss_generated():
 
 with st.expander("✨ Write with the agents", expanded=st.session_state.generated is not None):
     about = st.text_input("What is the post about?", placeholder="e.g. Jamming Seven Nation Army on my 5-string bass")
+    st.caption("Generate starts a new run. To fix the versions below, use the note instead: it is cheaper and teaches the memory.")
     if st.button("Generate", disabled=not about.strip()):
         dismiss_generated()
         with st.spinner("The agents are writing (30-70 seconds)..."):
@@ -110,11 +111,35 @@ with st.expander("✨ Write with the agents", expanded=st.session_state.generate
     gen = st.session_state.generated
     if gen:
         drafts, critique = gen["summary"]["drafts"], gen["summary"]["critique"]
+        rounds = len(gen["summary"].get("human_history", []))
+        if rounds:
+            st.caption(f"Rewrite {rounds} of {MAX_HUMAN_ROUNDS}, based on your notes")
         render_versions(drafts, critique)
         styles = [v["style"] for v in drafts["versions"]]
         best = critique["best_style"] if critique else styles[0]
-        picked = st.radio("Use version", styles, index=styles.index(best), horizontal=True)
-        if st.button("Use this version"):
+
+        use_col, fix_col = st.columns(2)
+        with fix_col:
+            # דחייה עם הערה: אותה הרצה ממשיכה. הקופירייטר כותב מחדש לפי ההערה,
+            # בלי חוקר ובלי לולאת תיקונים, וזה זול בהרבה מ-Generate חדש.
+            # ההערה נשמרת, והזיכרון לומד ממנה מה להימנע ממנו
+            note = st.text_input("Not good? What should change?",
+                                 placeholder="e.g. shorter, in English, less emojis, the song is by The White Stripes")
+            if st.button("❌ Rewrite with this note", disabled=not note.strip()):
+                with st.spinner("Rewriting (10-30 seconds)..."):
+                    event, data = last_event(resume_pipeline(
+                        gen["run_id"], {"decision": "rejected", "reason": note.strip()}
+                    ))
+                if event == "waiting":
+                    st.session_state.generated = {"run_id": gen["run_id"], "summary": data["summary"]}
+                else:
+                    st.session_state.generated = None
+                    st.warning(f"Reached {MAX_HUMAN_ROUNDS} rewrites. Generate again with a new description.")
+                st.rerun()
+        with use_col:
+            picked = st.radio("Use version", styles, index=styles.index(best), horizontal=True)
+            use_clicked = st.button("Use this version")
+        if use_clicked:
             text = next(v["text"] for v in drafts["versions"] if v["style"] == picked)
             tags = " ".join(drafts.get("hashtags", []))
             proposal = text + ("\n\n" + tags if tags else "")
