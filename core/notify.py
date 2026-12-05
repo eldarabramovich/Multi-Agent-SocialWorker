@@ -15,7 +15,7 @@ TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 ADMIN_CHAT_ID = os.getenv("TELEGRAM_ADMIN_CHAT_ID")
 
 
-def send_alert(text):
+def send_alert(text, icon="🚨"):
     """שולח התראה. לעולם לא זורק שגיאה: התראה שנכשלה לא אמורה להפיל את מה שקרה בגללה"""
     if not TOKEN or not ADMIN_CHAT_ID:
         print(f"ALERT (Telegram not configured): {text}")
@@ -23,7 +23,7 @@ def send_alert(text):
     try:
         request = urllib.request.Request(
             f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-            data=json.dumps({"chat_id": ADMIN_CHAT_ID, "text": f"🚨 {text}"}).encode("utf-8"),
+            data=json.dumps({"chat_id": ADMIN_CHAT_ID, "text": f"{icon} {text}"}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
         urllib.request.urlopen(request, timeout=10)

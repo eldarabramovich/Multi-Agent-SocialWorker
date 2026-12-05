@@ -1,0 +1,138 @@
+# דף שלישי בדשבורד: פרסום לאינסטגרם, עכשיו או בתזמון.
+# כאן מעלים קבצים גדולים (רילס של כמה דקות), שלא עוברים דרך בוט טלגרם.
+import json
+import sys
+import tempfile
+from datetime import datetime, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+
+import streamlit as st
+
+from core.instagram import InstagramError
+from core.media import MediaError, inspect
+from core.publisher import cancel_post, create_post, current_account, list_posts, publish_post
+from dashboard import queries as q
+
+st.set_page_config(page_title="BandMate AI – Publish", layout="wide")
+st.title("Publish to Instagram")
+st.markdown("<style>textarea { direction: rtl; text-align: right; }</style>", unsafe_allow_html=True)
+
+
+@st.cache_data(ttl=300)
+def account():
+    return current_account()
+
+
+try:
+    username = account()
+except InstagramError as e:
+    st.error(f"Instagram connection failed: {e}")
+    st.stop()
+st.caption(f"Connected account: **@{username}**")
+
+
+def approved_captions():
+    """כיתובים מהרצות שאדם אישר או ערך: הטקסט הסופי + ההאשטאגים"""
+    runs = q.load_runs(None)
+    options = {}
+    for _, row in runs.iterrows():
+        if not isinstance(row["human_decision"], str):
+            continue
+        decision = json.loads(row["human_decision"])
+        if decision["decision"] not in ("approved", "edited") or decision.get("excluded"):
+            continue
+        result = json.loads(row["result_json"]) if isinstance(row["result_json"], str) else {}
+        tags = " ".join((result.get("drafts") or {}).get("hashtags", []))
+        label = f"{row['started_at']:%m-%d %H:%M} · {decision['text'][:40]}"
+        options[label] = (row["run_id"], decision["text"] + ("\n\n" + tags if tags else ""))
+    return options
+
+
+# ---------- 1. מדיה ----------
+st.subheader("1. Media")
+uploaded = st.file_uploader("Image (JPG/PNG) or video (MP4/MOV)", type=["jpg", "jpeg", "png", "mp4", "mov", "m4v"])
+media_ok = False
+if uploaded:
+    # Streamlit מחזיק את הקובץ בזיכרון. שומרים אותו לקובץ זמני כדי ש-Pillow ו-ffmpeg יוכלו לקרוא
+    source = Path(tempfile.gettempdir()) / uploaded.name
+    source.write_bytes(uploaded.getbuffer())
+    try:
+        media_type, warnings = inspect(source)
+        media_ok = True
+        st.success(f"{media_type} · {uploaded.size / 1_000_000:.1f}MB")
+        for w in warnings:
+            st.warning(w)
+        if media_type == "IMAGE":
+            st.image(str(source), width=300)
+        else:
+            st.video(str(source))
+    except MediaError as e:
+        st.error(str(e))
+
+# ---------- 2. כיתוב ----------
+st.subheader("2. Caption")
+options = approved_captions()
+choice = st.selectbox("Start from an approved post", ["Write my own"] + list(options))
+run_id, default = options.get(choice, (None, ""))
+caption = st.text_area("Caption", value=default, height=180, key=f"caption-{choice}")
+ai_label = st.checkbox("Add Instagram's \"AI info\" label (is_ai_generated)", value=False)
+
+# ---------- 3. מתי ----------
+st.subheader("3. When")
+when = st.radio("Publish", ["Now", "Schedule"], horizontal=True)
+scheduled_at = datetime.now()
+if when == "Schedule":
+    tomorrow = datetime.now() + timedelta(days=1)
+    c1, c2 = st.columns(2)
+    day = c1.date_input("Date", value=tomorrow.date(), min_value=datetime.now().date())
+    hour = c2.time_input("Time", value=tomorrow.replace(hour=20, minute=0, second=0).time(), step=900)
+    scheduled_at = datetime.combine(day, hour)
+    st.caption("Scheduled posts are published by the Telegram bot: it must be running at that time.")
+
+# ---------- 4. אישור ----------
+st.subheader("4. Confirm")
+confirm = st.text_input(f"Type the account name ({username}) to confirm")
+ready = media_ok and caption.strip() and confirm.strip().lstrip("@") == username
+if when == "Schedule" and scheduled_at <= datetime.now():
+    st.error("The scheduled time is in the past")
+    ready = False
+
+if st.button("Publish now" if when == "Now" else "Schedule", type="primary", disabled=not ready):
+    try:
+        with st.spinner("Preparing media (videos can take a minute)..."):
+            post_id, info, _ = create_post(source, caption.strip(), scheduled_at, run_id=run_id, ai_label=ai_label)
+    except (MediaError, InstagramError) as e:
+        st.error(str(e))
+        st.stop()
+    if when == "Now":
+        with st.spinner("Publishing (Instagram processes videos, this can take a few minutes)..."):
+            post = publish_post(post_id)
+        if post["status"] == "published":
+            st.success(f"Published! {post['permalink']}")
+            st.balloons()
+        else:
+            st.error(f"Failed: {post['error']}")
+    else:
+        st.success(f"Post #{post_id} scheduled for {scheduled_at:%Y-%m-%d %H:%M}")
+
+# ---------- פוסטים ----------
+st.divider()
+st.subheader("Posts")
+posts = list_posts(limit=30)
+if posts:
+    st.dataframe(
+        [{k: p[k] for k in ("id", "scheduled_at", "status", "media_type", "account", "permalink", "error")}
+         | {"caption": p["caption"][:50]} for p in posts],
+        hide_index=True,
+    )
+    pending = [p["id"] for p in posts if p["status"] == "scheduled"]
+    if pending:
+        c1, c2 = st.columns([1, 3])
+        to_cancel = c1.selectbox("Cancel scheduled post", pending)
+        if c1.button("Cancel post"):
+            cancel_post(to_cancel)
+            st.rerun()
+else:
+    st.caption("No posts yet")
