@@ -83,6 +83,12 @@ ai_label = st.checkbox("Add Instagram's \"AI info\" label (is_ai_generated)", va
 st.subheader("3. When")
 when = st.radio("Publish", ["Now", "Schedule"], horizontal=True)
 scheduled_at = datetime.now()
+publish_here = False
+if when == "Now":
+    st.caption("The Telegram bot publishes it within a minute, and sends you ✅ with the link. "
+               "You can leave this page.")
+    # גיבוי למקרה שהבוט לא רץ: פרסום מתוך הדף עצמו. אז אסור לעזוב את הדף עד שזה נגמר
+    publish_here = st.checkbox("Bot is not running: publish from this page (stay here until it's done)")
 if when == "Schedule":
     tomorrow = datetime.now() + timedelta(days=1)
     c1, c2 = st.columns(2)
@@ -106,14 +112,17 @@ if st.button("Publish now" if when == "Now" else "Schedule", type="primary", dis
     except (MediaError, InstagramError) as e:
         st.error(str(e))
         st.stop()
-    if when == "Now":
-        with st.spinner("Publishing (Instagram processes videos, this can take a few minutes)..."):
+    if publish_here:
+        with st.spinner("Publishing. Don't leave this page (videos can take a few minutes)..."):
             post = publish_post(post_id)
         if post["status"] == "published":
             st.success(f"Published! {post['permalink']}")
             st.balloons()
         else:
             st.error(f"Failed: {post['error']}")
+    elif when == "Now":
+        # הפוסט מתוזמן ל"עכשיו". השומר בבוט יפרסם אותו בבדיקה הבאה (עד דקה)
+        st.success(f"Post #{post_id} is queued. The bot will publish it within a minute and message you ✅")
     else:
         st.success(f"Post #{post_id} scheduled for {scheduled_at:%Y-%m-%d %H:%M}")
 
