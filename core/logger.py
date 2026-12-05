@@ -73,6 +73,26 @@ def init_db():
             )
         """)
 
+        # שלב 6: פוסט אחד לכל פרסום באינסטגרם (מיידי או מתוזמן)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS posts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                run_id TEXT REFERENCES runs(run_id),
+                media_type TEXT NOT NULL,
+                media_path TEXT NOT NULL,
+                caption TEXT NOT NULL,
+                account TEXT NOT NULL,
+                ai_label INTEGER NOT NULL DEFAULT 0,
+                scheduled_at TEXT NOT NULL,
+                status TEXT NOT NULL,
+                media_id TEXT,
+                permalink TEXT,
+                error TEXT,
+                published_at TEXT
+            )
+        """)
+
         # מיגרציות: עמודות שנוספו אחרי שהטבלה כבר נוצרה
         add_column_if_missing(conn, "llm_calls", "run_id", "TEXT")
         add_column_if_missing(conn, "llm_calls", "error_type", "TEXT")
@@ -267,3 +287,15 @@ def exclude_from_memory(run_id):
             (json.dumps(decision, ensure_ascii=False), run_id),
         )
     return True
+
+
+def close_stuck_run(run_id):
+    """סגירה ידנית של הרצה תקועה (acknowledge). רק הרצה ב-running: לא סוגרים בטעות הרצה שנגמרה"""
+    with sqlite3.connect(DB_PATH) as conn:
+        cursor = conn.execute(
+            """UPDATE runs SET status = 'stopped', updated_at = ?,
+                   flag_reason = 'stuck run closed manually'
+               WHERE run_id = ? AND status = 'running'""",
+            (now(), run_id),
+        )
+    return cursor.rowcount == 1

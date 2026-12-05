@@ -24,6 +24,7 @@ BASE_URL = f"https://graph.facebook.com/{API_VERSION}"
 # התיעוד ממליץ לבדוק סטטוס של container לא יותר מ-5 דקות
 STATUS_CHECK_EVERY = 10   # שניות
 STATUS_TIMEOUT = 300      # שניות
+VIDEO_STATUS_TIMEOUT = 900
 
 
 class InstagramError(Exception):
@@ -65,11 +66,17 @@ def publishing_limit():
     return _request("GET", f"{IG_ID}/content_publishing_limit", {"fields": "config,quota_usage"})
 
 
-def publish_image(image_url, caption, ai_label=False):
-    """מפרסם תמונה עם כיתוב. image_url חייב להיות כתובת ציבורית של קובץ JPEG.
+def publish_media(media_type, url, caption, ai_label=False):
+    """מפרסם תמונה (IMAGE) או רילס (REELS) מכתובת ציבורית.
     מחזיר את המזהה ואת הקישור של הפוסט שפורסם."""
-    # שלב 1: container. אינסטגרם מוריד את התמונה מהכתובת ומכין את הפוסט, עוד בלי לפרסם
-    params = {"image_url": image_url, "caption": caption}
+    # שלב 1: container. אינסטגרם מוריד את המדיה מהכתובת ומכין את הפוסט, עוד בלי לפרסם
+    params = {"caption": caption}
+    if media_type == "IMAGE":
+        params["image_url"] = url
+        timeout = STATUS_TIMEOUT
+    else:
+        params.update({"media_type": "REELS", "video_url": url, "share_to_feed": "true"})
+        timeout = VIDEO_STATUS_TIMEOUT  # וידאו עובר עיבוד אצל אינסטגרם, וזה לוקח זמן
     if ai_label:
         params["is_ai_generated"] = "true"
     container_id = _request("POST", f"{IG_ID}/media", params)["id"]
@@ -82,8 +89,8 @@ def publish_image(image_url, caption, ai_label=False):
             break
         if status in ("ERROR", "EXPIRED"):
             raise InstagramError(f"container {container_id} status {status}")
-        if waited >= STATUS_TIMEOUT:
-            raise InstagramError(f"container {container_id} not ready after {STATUS_TIMEOUT}s")
+        if waited >= timeout:
+            raise InstagramError(f"container {container_id} not ready after {timeout}s")
         time.sleep(STATUS_CHECK_EVERY)
         waited += STATUS_CHECK_EVERY
 
@@ -91,6 +98,10 @@ def publish_image(image_url, caption, ai_label=False):
     media_id = _request("POST", f"{IG_ID}/media_publish", {"creation_id": container_id})["id"]
     permalink = _request("GET", media_id, {"fields": "permalink"}).get("permalink")
     return {"media_id": media_id, "permalink": permalink}
+
+
+def publish_image(image_url, caption, ai_label=False):
+    return publish_media("IMAGE", image_url, caption, ai_label)
 
 
 if __name__ == "__main__":

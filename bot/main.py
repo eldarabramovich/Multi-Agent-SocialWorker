@@ -17,8 +17,9 @@ from telegram.ext import (
     filters,
 )
 
-from core.logger import exclude_from_memory, list_stuck_runs, list_undecided_runs
+from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs
 from core.notify import send_alert
+from core.publisher import cancel_post, due_posts, list_posts, publish_post
 from pipeline import MAX_HUMAN_ROUNDS, last_event, pending_question, resume_pipeline, stream_pipeline
 
 load_dotenv()
@@ -45,6 +46,8 @@ SUSPICIOUS_LENGTH = 0.5
 
 # כל כמה זמן הבוט בודק אם יש הרצות תקועות
 WATCHDOG_EVERY_SECONDS = 300
+# כל כמה זמן הבוט בודק אם יש פוסט שהגיע זמנו
+SCHEDULER_EVERY_SECONDS = 60
 
 # המצבים של השיחה. כמו צמתים בגרף: הבוט תמיד יודע באיזה שלב הוא נמצא
 ASK_TOPIC, ASK_DETAILS = range(2)
@@ -226,6 +229,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/new – פוסט חדש\n"
         "/pending – פוסטים שמחכים להחלטה\n"
         "/forget <run_id> – לא ללמוד מהחלטה שהייתה טעות\n"
+        "/close <run_id> – לסגור הרצה תקועה\n"
+        "/scheduled – פוסטים מתוזמנים לאינסטגרם\n"
+        "/unschedule <id> – לבטל פוסט מתוזמן\n"
         "/cancel – ביטול"
     )
 
@@ -254,6 +260,40 @@ async def forget(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"🧹 לא אלמד מההחלטה על {run_id}")
     else:
         await update.message.reply_text("לא מצאתי החלטה על ההרצה הזאת.")
+
+
+async def close(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # acknowledge: בדקת את ההתראה, הבנת מה קרה, וסוגר אותה
+    if not context.args:
+        await update.message.reply_text("שימוש: /close <run_id>")
+        return
+    run_id = context.args[0]
+    if await asyncio.to_thread(close_stuck_run, run_id):
+        log.info(f"Stuck run {run_id} closed manually")
+        await update.message.reply_text(f"✅ ההרצה {run_id} נסגרה ידנית")
+    else:
+        await update.message.reply_text("לא מצאתי הרצה תקועה עם ה-run_id הזה.")
+
+
+async def scheduled(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    posts = await asyncio.to_thread(list_posts, ["scheduled"])
+    if not posts:
+        await update.message.reply_text("אין פוסטים מתוזמנים 👌")
+        return
+    lines = [f"#{p['id']} · {p['scheduled_at'].replace('T', ' ')[:16]} · {p['media_type']} · @{p['account']}\n"
+             f"{p['caption'][:60]}" for p in reversed(posts)]
+    await update.message.reply_text("📅 פוסטים מתוזמנים:\n\n" + "\n\n".join(lines) + "\n\nביטול: /unschedule <id>")
+
+
+async def unschedule(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.args or not context.args[0].isdigit():
+        await update.message.reply_text("שימוש: /unschedule <id>\nה-id מופיע ב-/scheduled")
+        return
+    post_id = int(context.args[0])
+    if await asyncio.to_thread(cancel_post, post_id):
+        await update.message.reply_text(f"🗑 פוסט #{post_id} בוטל")
+    else:
+        await update.message.reply_text("לא מצאתי פוסט מתוזמן עם ה-id הזה.")
 
 
 async def new_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -316,15 +356,35 @@ async def watchdog(app: Application):
         try:
             stuck = await asyncio.to_thread(list_stuck_runs)
             for run_id in set(stuck) - alerted:
-                await asyncio.to_thread(send_alert, f"Run {run_id} is stuck in 'running' for over 10 minutes")
+                await asyncio.to_thread(
+                    send_alert,
+                    f"Run {run_id} is stuck in 'running' for over 10 minutes.\nAfter checking, close it with: /close {run_id}",
+                )
                 alerted.add(run_id)
         except Exception:
             log.exception("Watchdog check failed")  # השומר עצמו לא אמור להפיל את הבוט
 
 
+async def scheduler(app: Application):
+    """מפרסם פוסטים מתוזמנים כשהזמן שלהם מגיע. רץ ברקע כל עוד הבוט פועל"""
+    while True:
+        try:
+            for post_id in await asyncio.to_thread(due_posts):
+                log.info(f"Publishing scheduled post {post_id}")
+                post = await asyncio.to_thread(publish_post, post_id)
+                if post["status"] == "published":
+                    await asyncio.to_thread(send_alert, f"Post {post_id} published: {post['permalink']}", "✅")
+                else:
+                    await asyncio.to_thread(send_alert, f"Post {post_id} failed: {post['error']}")
+        except Exception:
+            log.exception("Scheduler check failed")  # לא מפילים את הבוט בגלל פוסט אחד
+        await asyncio.sleep(SCHEDULER_EVERY_SECONDS)
+
+
 async def post_init(app: Application):
-    # רץ פעם אחת אחרי שהבוט עלה. create_task מפעיל את השומר ברקע, במקביל לטיפול בהודעות
+    # רץ פעם אחת אחרי שהבוט עלה. create_task מפעיל משימות ברקע, במקביל לטיפול בהודעות
     asyncio.create_task(watchdog(app))
+    asyncio.create_task(scheduler(app))
 
 
 def main():
@@ -357,6 +417,9 @@ def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("pending", pending, filters=allowed))
     app.add_handler(CommandHandler("forget", forget, filters=allowed))
+    app.add_handler(CommandHandler("close", close, filters=allowed))
+    app.add_handler(CommandHandler("scheduled", scheduled, filters=allowed))
+    app.add_handler(CommandHandler("unschedule", unschedule, filters=allowed))
     app.add_handler(conversation)
     app.add_handler(CallbackQueryHandler(on_decision, pattern=r"^(approve|edit|reject):"))
     app.add_handler(CallbackQueryHandler(on_confirm, pattern=r"^confirm_(post|note):"))
