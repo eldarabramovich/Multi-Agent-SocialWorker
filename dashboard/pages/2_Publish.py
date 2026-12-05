@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 import streamlit as st
 
+from core.artists import ArtistError, list_artists
 from core.instagram import InstagramError
 from core.media import MediaError, inspect
 from core.publisher import cancel_post, create_post, current_account, list_posts, publish_post
@@ -21,14 +22,15 @@ st.markdown("<style>textarea { direction: rtl; text-align: right; }</style>", un
 
 
 @st.cache_data(ttl=300)
-def account():
-    return current_account()
+def account(artist_id):
+    return current_account(artist_id)
 
 
+artist_id = st.selectbox("Artist", list_artists())
 try:
-    username = account()
-except InstagramError as e:
-    st.error(f"Instagram connection failed: {e}")
+    username = account(artist_id)
+except (InstagramError, ArtistError) as e:
+    st.error(f"Instagram connection failed for {artist_id}: {e}")
     st.stop()
 st.caption(f"Connected account: **@{username}**")
 
@@ -38,7 +40,7 @@ def approved_captions():
     runs = q.load_runs(None)
     options = {}
     for _, row in runs.iterrows():
-        if not isinstance(row["human_decision"], str):
+        if row["artist_id"] != artist_id or not isinstance(row["human_decision"], str):
             continue
         decision = json.loads(row["human_decision"])
         if decision["decision"] not in ("approved", "edited") or decision.get("excluded"):
@@ -108,7 +110,8 @@ if when == "Schedule" and scheduled_at <= datetime.now():
 if st.button("Publish now" if when == "Now" else "Schedule", type="primary", disabled=not ready):
     try:
         with st.spinner("Preparing media (videos can take a minute)..."):
-            post_id, info, _ = create_post(source, caption.strip(), scheduled_at, run_id=run_id, ai_label=ai_label)
+            post_id, info, _ = create_post(source, caption.strip(), scheduled_at, artist_id,
+                                         run_id=run_id, ai_label=ai_label)
     except (MediaError, InstagramError) as e:
         st.error(str(e))
         st.stop()
@@ -132,7 +135,7 @@ st.subheader("Posts")
 posts = list_posts(limit=30)
 if posts:
     st.dataframe(
-        [{k: p[k] for k in ("id", "scheduled_at", "status", "media_type", "account", "permalink", "error")}
+        [{k: p[k] for k in ("id", "artist_id", "scheduled_at", "status", "media_type", "account", "permalink", "error")}
          | {"caption": p["caption"][:50]} for p in posts],
         hide_index=True,
     )

@@ -1,21 +1,15 @@
 # שלב 6: פרסום לאינסטגרם דרך Instagram API (Unified login, טוקן של משתמש מערכת).
 # בלי ספריות חיצוניות: urllib מגיע עם פייתון, כמו ב-notify.py.
 #
-# בדיקה (רק קריאה, לא מפרסם כלום):  python -m core.instagram check
+# כל פונקציה מקבלת creds = (טוקן, IG_ID) של אמן, מתוך core/artists.py.
+# בדיקה (רק קריאה, לא מפרסם כלום):  python -m core.instagram check eldar
 import json
-import os
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
-from dotenv import load_dotenv
-
-load_dotenv()
-
-TOKEN = os.getenv("INSTAGRAM_ACCESS_TOKEN")
-IG_ID = os.getenv("INSTAGRAM_USER_ID")
 
 # Unified login עובד מול graph.facebook.com (במסלול הישן זה היה graph.instagram.com)
 API_VERSION = "v27.0"
@@ -31,11 +25,10 @@ class InstagramError(Exception):
     pass
 
 
-def _request(method, path, params=None):
+def _request(creds, method, path, params=None):
     """קריאה ל-API. לעולם לא מדפיסים את הכתובת: היא מכילה את הטוקן"""
-    if not TOKEN or not IG_ID:
-        raise InstagramError("INSTAGRAM_ACCESS_TOKEN or INSTAGRAM_USER_ID missing in .env")
-    params = dict(params or {}, access_token=TOKEN)
+    token, _ = creds
+    params = dict(params or {}, access_token=token)
     url = f"{BASE_URL}/{path}"
     data = None
     if method == "GET":
@@ -56,17 +49,19 @@ def _request(method, path, params=None):
         raise InstagramError(message) from None
 
 
-def whoami():
+def whoami(creds):
     """פרטי החשבון שהטוקן מחובר אליו. הבדיקה הכי בטוחה: רק קוראת"""
-    return _request("GET", IG_ID, {"fields": "id,username,name,media_count,followers_count"})
+    _, ig_id = creds
+    return _request(creds, "GET", ig_id, {"fields": "id,username,name,media_count,followers_count"})
 
 
-def publishing_limit():
+def publishing_limit(creds):
     """כמה פוסטים פורסמו דרך ה-API ב-24 השעות האחרונות, ומה המגבלה"""
-    return _request("GET", f"{IG_ID}/content_publishing_limit", {"fields": "config,quota_usage"})
+    _, ig_id = creds
+    return _request(creds, "GET", f"{ig_id}/content_publishing_limit", {"fields": "config,quota_usage"})
 
 
-def publish_media(media_type, url, caption, ai_label=False):
+def publish_media(creds, media_type, url, caption, ai_label=False):
     """מפרסם תמונה (IMAGE) או רילס (REELS) מכתובת ציבורית.
     מחזיר את המזהה ואת הקישור של הפוסט שפורסם."""
     # שלב 1: container. אינסטגרם מוריד את המדיה מהכתובת ומכין את הפוסט, עוד בלי לפרסם
@@ -79,12 +74,13 @@ def publish_media(media_type, url, caption, ai_label=False):
         timeout = VIDEO_STATUS_TIMEOUT  # וידאו עובר עיבוד אצל אינסטגרם, וזה לוקח זמן
     if ai_label:
         params["is_ai_generated"] = "true"
-    container_id = _request("POST", f"{IG_ID}/media", params)["id"]
+    _, ig_id = creds
+    container_id = _request(creds, "POST", f"{ig_id}/media", params)["id"]
 
     # שלב 2: מחכים שה-container יהיה מוכן
     waited = 0
     while True:
-        status = _request("GET", container_id, {"fields": "status_code"})["status_code"]
+        status = _request(creds, "GET", container_id, {"fields": "status_code"})["status_code"]
         if status == "FINISHED":
             break
         if status in ("ERROR", "EXPIRED"):
@@ -95,23 +91,22 @@ def publish_media(media_type, url, caption, ai_label=False):
         waited += STATUS_CHECK_EVERY
 
     # שלב 3: פרסום. מכאן הפוסט באוויר
-    media_id = _request("POST", f"{IG_ID}/media_publish", {"creation_id": container_id})["id"]
-    permalink = _request("GET", media_id, {"fields": "permalink"}).get("permalink")
+    media_id = _request(creds, "POST", f"{ig_id}/media_publish", {"creation_id": container_id})["id"]
+    permalink = _request(creds, "GET", media_id, {"fields": "permalink"}).get("permalink")
     return {"media_id": media_id, "permalink": permalink}
 
 
-def publish_image(image_url, caption, ai_label=False):
-    return publish_media("IMAGE", image_url, caption, ai_label)
-
-
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] != "check":
-        sys.exit("Usage: python -m core.instagram check")
+    from core.artists import ArtistError, instagram_credentials
+
+    if len(sys.argv) < 3 or sys.argv[1] != "check":
+        sys.exit("Usage: python -m core.instagram check <artist_id>")
     try:
-        account = whoami()
+        creds = instagram_credentials(sys.argv[2])
+        account = whoami(creds)
         print(f"Connected to @{account.get('username')} (id {account.get('id')})")
         print(f"Posts: {account.get('media_count')}, followers: {account.get('followers_count')}")
-        limit = publishing_limit()
+        limit = publishing_limit(creds)
         print(f"Publishing limit: {json.dumps(limit.get('data', limit))}")
-    except InstagramError as e:
+    except (InstagramError, ArtistError) as e:
         sys.exit(f"ERROR: {e}")

@@ -182,18 +182,3 @@ def delete_upload(public_id, media_type):
         cloudinary.uploader.destroy(public_id, resource_type=resource_type)
     except Exception as e:
         print(f"WARNING: could not delete {public_id} from Cloudinary: {e}")
-
-
-# ---- תאימות לסקריפט הבדיקה מהצעד הקודם ----
-
-def upload_image(path):
-    import uuid
-    out_path, media_type, _, _ = prepare(path, uuid.uuid4().hex[:12])
-    try:
-        return upload(out_path, media_type)
-    finally:
-        out_path.unlink(missing_ok=True)
-
-
-def delete_image(public_id):
-    delete_upload(public_id, "IMAGE")

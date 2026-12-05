@@ -17,6 +17,7 @@ from telegram.ext import (
     filters,
 )
 
+from core.artists import DEFAULT_ARTIST, artist_for_chat
 from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs
 from core.notify import send_alert
 from core.publisher import cancel_post, due_posts, list_posts, publish_post
@@ -103,11 +104,13 @@ async def show_outcome(message, event, data):
 
 async def run_new(update: Update, context: ContextTypes.DEFAULT_TYPE, song: str):
     await update.message.reply_text("מריץ את הסוכנים 🎤 זה לוקח בערך חצי דקה עד דקה...")
-    log.info(f"New run for chat_id={update.effective_chat.id}")
+    log.info(f"New run for chat_id={update.effective_chat.id}, artist={artist_for_chat(update.effective_chat.id) or DEFAULT_ARTIST}")
     try:
         # הגרף הוא קוד רגיל (לא async) שרץ עד דקה. to_thread מריץ אותו ב-thread נפרד,
         # כדי שהבוט ימשיך לנשום בזמן ההמתנה. הוא רץ עד שהגרף עוצר לאדם (waiting)
-        event, data = await asyncio.to_thread(last_event, stream_pipeline(song))
+        # האמן נקבע לפי מי שכותב: ה-chat_id שלו מופיע ב-artist.json של אמן אחד
+        artist_id = artist_for_chat(update.effective_chat.id) or DEFAULT_ARTIST
+        event, data = await asyncio.to_thread(last_event, stream_pipeline(song, artist_id))
     except Exception as e:
         # ההרצה כבר נרשמה בטבלת runs עם status='error'. כאן רק מודיעים למשתמש
         log.exception("Pipeline failed")

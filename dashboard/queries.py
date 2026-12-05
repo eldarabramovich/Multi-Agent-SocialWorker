@@ -28,7 +28,7 @@ def since(days):
 def load_runs(days=None):
     with connect() as conn:
         df = pd.read_sql_query(
-            """SELECT run_id, started_at, COALESCE(updated_at, started_at) AS updated_at, status, revisions, best_style, best_average,
+            """SELECT run_id, artist_id, started_at, COALESCE(updated_at, started_at) AS updated_at, status, revisions, best_style, best_average,
                       total_cost_usd, duration_ms, flag_reason, song, result_json, human_decision
                FROM runs WHERE started_at >= ? ORDER BY started_at DESC""",
             conn,

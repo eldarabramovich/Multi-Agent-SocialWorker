@@ -98,6 +98,8 @@ def init_db():
         add_column_if_missing(conn, "llm_calls", "error_type", "TEXT")
         # מתי ההרצה זזה לאחרונה. הרצה שהמשיכה אחרי יום היא לא "תקועה" רק כי started_at ישן
         add_column_if_missing(conn, "runs", "updated_at", "TEXT")
+        # multi-artist: לכל פוסט האמן שלו. הפוסטים שנוצרו לפני כן היו כולם של @ldbass37, כלומר של eldar
+        add_column_if_missing(conn, "posts", "artist_id", "TEXT DEFAULT 'eldar'")
 
 
 def add_column_if_missing(conn, table, column, col_type):

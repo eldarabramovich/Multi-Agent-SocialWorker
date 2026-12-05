@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from core.artists import ArtistError, instagram_credentials
 from core.instagram import InstagramError, publish_media, whoami
 from core.logger import DB_PATH, init_db, now
 from core.media import MediaError, delete_upload, prepare, upload
@@ -19,22 +20,22 @@ init_db()
 #   cancelled  -> בוטל לפני הפרסום
 
 
-def current_account():
-    """שם המשתמש שהטוקן מחובר אליו. נשמר עם כל פוסט, ונבדק שוב ברגע הפרסום"""
-    return whoami()["username"]
+def current_account(artist_id):
+    """שם המשתמש שהטוקן של האמן מחובר אליו. נשמר עם כל פוסט, ונבדק שוב ברגע הפרסום"""
+    return whoami(instagram_credentials(artist_id))["username"]
 
 
-def create_post(source_path, caption, scheduled_at, run_id=None, ai_label=False):
+def create_post(source_path, caption, scheduled_at, artist_id, run_id=None, ai_label=False):
     """מכין את המדיה, שומר אותה ב-data/media, ויוצר פוסט מתוזמן.
     מחזיר (post_id, פרטי המדיה, אזהרות). זורק MediaError אם אינסטגרם ידחה את הקובץ."""
-    account = current_account()
+    account = current_account(artist_id)
     path, media_type, info, warnings = prepare(source_path, uuid.uuid4().hex[:12])
     with sqlite3.connect(DB_PATH) as conn:
         cursor = conn.execute(
-            """INSERT INTO posts (created_at, run_id, media_type, media_path, caption, account,
+            """INSERT INTO posts (created_at, artist_id, run_id, media_type, media_path, caption, account,
                                   ai_label, scheduled_at, status)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled')""",
-            (now(), run_id, media_type, str(path), caption, account, int(ai_label),
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled')""",
+            (now(), artist_id, run_id, media_type, str(path), caption, account, int(ai_label),
              scheduled_at.isoformat(timespec="seconds")),
         )
     return cursor.lastrowid, info, warnings
@@ -71,15 +72,16 @@ def publish_post(post_id):
     public_id = None
     try:
         # הגנה: אם הטוקן הוחלף לחשבון אחר מאז שהפוסט תוזמן, לא מפרסמים
-        account = current_account()
+        creds = instagram_credentials(post["artist_id"])
+        account = whoami(creds)["username"]
         if account != post["account"]:
             raise InstagramError(f"token is now for @{account}, post was scheduled for @{post['account']}")
         url, public_id = upload(post["media_path"], post["media_type"])
-        result = publish_media(post["media_type"], url, post["caption"], bool(post["ai_label"]))
+        result = publish_media(creds, post["media_type"], url, post["caption"], bool(post["ai_label"]))
         _set(post_id, status="published", media_id=result["media_id"],
              permalink=result["permalink"], published_at=now())
         Path(post["media_path"]).unlink(missing_ok=True)  # פורסם: כבר לא צריך את הקובץ המקומי
-    except (InstagramError, MediaError, OSError) as e:
+    except (InstagramError, MediaError, ArtistError, OSError) as e:
         _set(post_id, status="failed", error=str(e))
     finally:
         if public_id:

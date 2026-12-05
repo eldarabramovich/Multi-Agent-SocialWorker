@@ -2,11 +2,12 @@ import json
 from datetime import date
 from pathlib import Path
 from core.agent_loop import run_agent
+from core.artists import DEFAULT_ARTIST, load_artist
 from core.utils import extract_json, output_path
 
-ARTIST_ID = "bason"
+ARTIST_ID = DEFAULT_ARTIST
 MODEL = "claude-haiku-5-5"
-GENRE = "ראפ והיפ-הופ ישראלי בעברית, עם השפעות רוק"
+GENRE = load_artist(DEFAULT_ARTIST)["genre"]  # לתאימות. הז'אנר של כל אמן נמצא ב-artist.json
 CACHE_DIR = Path("data/research_cache")
 
 WEB_SEARCH_TOOL = {
@@ -35,9 +36,9 @@ SYSTEM_PROMPT = """
 """
 
 
-def research(genre, run_id=None):
+def research(genre, run_id=None, artist_id=DEFAULT_ARTIST):
     response = run_agent(
-        artist_id=ARTIST_ID,
+        artist_id=artist_id,
         agent_name="researcher",
         model=MODEL,
         system=SYSTEM_PROMPT,
@@ -57,15 +58,16 @@ def research(genre, run_id=None):
         return None
 
 
-def get_research(genre, run_id=None):
+def get_research(genre, run_id=None, artist_id=DEFAULT_ARTIST):
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_file = CACHE_DIR / f"{date.today().isoformat()}.json"
+    # cache לכל אמן בנפרד: לכל אחד ז'אנר אחר
+    cache_file = CACHE_DIR / f"{date.today().isoformat()}-{artist_id}.json"
 
     if cache_file.exists():
         print(f"Using cached research: {cache_file}")
         return json.loads(cache_file.read_text(encoding="utf-8"))
 
-    data = research(genre, run_id)
+    data = research(genre, run_id, artist_id)
     if data is not None:
         cache_file.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"Research cached: {cache_file}")

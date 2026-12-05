@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 import streamlit as st
 
 from dashboard.components import render_versions, rtl
+from core.artists import DEFAULT_ARTIST, list_artists
 from pipeline import stream_pipeline, MAX_REVISIONS
 
 st.set_page_config(page_title="BandMate AI – Run", layout="wide")
@@ -16,6 +17,9 @@ st.title("Run the agents")
 
 # תיבת הטקסט בעברית: מימין לשמאל
 st.markdown("<style>textarea { direction: rtl; text-align: right; }</style>", unsafe_allow_html=True)
+
+artists = list_artists()
+artist_id = st.selectbox("Artist", artists, index=artists.index(DEFAULT_ARTIST) if DEFAULT_ARTIST in artists else 0)
 
 song = st.text_area(
     "What is the post about?",
@@ -29,7 +33,7 @@ if not st.button("Run", type="primary", disabled=not song.strip()):
     st.stop()
 
 round_no = 0
-for event, data in stream_pipeline(song.strip()):
+for event, data in stream_pipeline(song.strip(), artist_id):
 
     if event == "start":
         st.caption(f"run_id: {data['run_id']}")

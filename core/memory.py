@@ -1,11 +1,11 @@
 # שלב 5: "זיכרון". לפני שהקופירייטר כותב, הוא מקבל את מה שהאמן אישר, ערך ודחה לאחרונה.
 # בלי אימון מודל: הלמידה היא בפרומפט. ככה זה עובד כבר מכמה דוגמאות, ואפשר לראות בדיוק מה המודל קיבל.
 import json
-import os
 import sqlite3
 
 from dotenv import load_dotenv
 
+from core.artists import load_artist
 from core.logger import DB_PATH
 
 load_dotenv()
@@ -13,13 +13,6 @@ load_dotenv()
 MAX_GOOD = 5        # כמה דוגמאות של "ככה הוא כותב"
 MAX_REJECTED = 5    # כמה סיבות דחייה
 MAX_CHARS = 600     # פוסט ארוך מזה נחתך, כדי שהזיכרון לא ינפח את הפרומפט
-
-# של מי ההחלטות שלומדים מהן. ריק = של כולם (בינתיים, כדי לבדוק עם ההחלטות שלך).
-# כשבסון יתחיל לעבוד, שמים כאן רק את ה-chat_id שלו: הטעם שלך הוא לא הקול שלו
-MEMORY_CHAT_IDS = {
-    int(x) for x in os.getenv("MEMORY_CHAT_IDS", "").split(",") if x.strip()
-}
-
 
 def _decisions(artist_id, limit_runs=30):
     """כל ההחלטות של האדם, מהחדשה לישנה, כולל דחיות באמצע הרצה"""
@@ -39,9 +32,10 @@ def _decisions(artist_id, limit_runs=30):
         # הרצות מלפני ה-interrupt שמרו רק החלטה אחת, בלי היסטוריה
         items = history if history else [json.loads(final)]
         decisions.extend(reversed(items))  # החדשה קודם
-    if MEMORY_CHAT_IDS:
-        decisions = [d for d in decisions if d.get("chat_id") in MEMORY_CHAT_IDS]
-    return decisions
+    # לומדים רק מהאמן עצמו: מה-chat_ids שלו בטלגרם, ומהחלטות בדשבורד (בלי chat_id).
+    # החלטות של מישהו אחר (למשל בדיקות של המפתח) לא מלמדות את הקול של האמן
+    learn_from = set(load_artist(artist_id).get("chat_ids", []))
+    return [d for d in decisions if d.get("chat_id") is None or d.get("chat_id") in learn_from]
 
 
 def _short(text):
