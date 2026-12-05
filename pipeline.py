@@ -204,6 +204,8 @@ def human_node(state: State):
     }
     if decision["decision"] == "approved":
         decision["text"] = text
+    # "dismissed": האדם לא בחר באף גרסה (למשל ביקש גרסאות חדשות בדשבורד).
+    # ההרצה נסגרת, והזיכרון מתעלם ממנה: זה לא אישור וגם לא דחייה עם סיבה
     print(f"[human] {decision['decision']}")
 
     update = {"human_decision": decision, "human_history": state["human_history"] + [decision]}

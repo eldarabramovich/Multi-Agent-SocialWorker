@@ -14,6 +14,8 @@ from core.artists import ArtistError, list_artists
 from core.instagram import InstagramError
 from core.media import MediaError, inspect
 from core.publisher import cancel_post, create_post, current_account, list_posts, publish_post
+from dashboard.components import render_versions
+from pipeline import last_event, resume_pipeline, stream_pipeline
 from dashboard import queries as q
 
 st.set_page_config(page_title="BandMate AI – Publish", layout="wide")
@@ -75,10 +77,60 @@ if uploaded:
 
 # ---------- 2. כיתוב ----------
 st.subheader("2. Caption")
+
+# הכיתוב נשמר ב-session_state תחת מפתח אחד, כדי שגם בחירת פוסט מאושר וגם גרסה מהסוכנים
+# יוכלו למלא אותו. ב-Streamlit משנים ערך של שדה דרך session_state, לפני שהשדה מצויר
+st.session_state.setdefault("caption", "")
+st.session_state.setdefault("source_run", None)   # מאיזו הרצה הגיע הכיתוב, אם בכלל
+st.session_state.setdefault("generated", None)    # הרצה של הסוכנים שמחכה להחלטה
+
+
+def dismiss_generated():
+    """גרסאות שלא נבחרו: סוגרים את ההרצה בלי ללמוד ממנה (לא אישור ולא דחייה)"""
+    gen = st.session_state.generated
+    if gen:
+        try:
+            last_event(resume_pipeline(gen["run_id"], {"decision": "dismissed"}))
+        except ValueError:
+            pass  # כבר לא מחכה
+    st.session_state.generated = None
+
+
+with st.expander("✨ Write with the agents", expanded=st.session_state.generated is not None):
+    about = st.text_input("What is the post about?", placeholder="e.g. Jamming Seven Nation Army on my 5-string bass")
+    if st.button("Generate", disabled=not about.strip()):
+        dismiss_generated()
+        with st.spinner("The agents are writing (30-70 seconds)..."):
+            event, data = last_event(stream_pipeline(about.strip(), artist_id))
+        if event == "waiting":
+            st.session_state.generated = {"run_id": data["run_id"], "summary": data["summary"]}
+        else:
+            st.error("The agents did not return drafts")
+
+    gen = st.session_state.generated
+    if gen:
+        drafts, critique = gen["summary"]["drafts"], gen["summary"]["critique"]
+        render_versions(drafts, critique)
+        styles = [v["style"] for v in drafts["versions"]]
+        best = critique["best_style"] if critique else styles[0]
+        picked = st.radio("Use version", styles, index=styles.index(best), horizontal=True)
+        if st.button("Use this version"):
+            text = next(v["text"] for v in drafts["versions"] if v["style"] == picked)
+            tags = " ".join(drafts.get("hashtags", []))
+            proposal = text + ("\n\n" + tags if tags else "")
+            st.session_state.caption = proposal
+            st.session_state.source_run = gen["run_id"]
+            gen["proposal"] = proposal  # כדי לדעת בסוף אם ערכת או אישרת כמו שזה
+            st.rerun()
+
 options = approved_captions()
-choice = st.selectbox("Start from an approved post", ["Write my own"] + list(options))
-run_id, default = options.get(choice, (None, ""))
-caption = st.text_area("Caption", value=default, height=180, key=f"caption-{choice}")
+choice = st.selectbox("Or start from an approved post", ["—"] + list(options))
+if choice != "—" and st.button("Use this post"):
+    st.session_state.source_run, st.session_state.caption = options[choice]
+    st.rerun()
+
+caption = st.text_area("Caption", height=180, key="caption")
+run_id = st.session_state.source_run
 ai_label = st.checkbox("Add Instagram's \"AI info\" label (is_ai_generated)", value=False)
 
 # ---------- 3. מתי ----------
@@ -115,6 +167,20 @@ if st.button("Publish now" if when == "Now" else "Schedule", type="primary", dis
     except (MediaError, InstagramError) as e:
         st.error(str(e))
         st.stop()
+
+    # הפרסום הוא האישור: אם הכיתוב הגיע מהסוכנים, סוגרים את ההרצה שלהם עם ההחלטה.
+    # כמו שזה = approved. שינית משהו = edited, עם שתי הגרסאות. מזה הזיכרון לומד
+    gen = st.session_state.generated
+    if gen and gen.get("proposal") and run_id == gen["run_id"]:
+        final = caption.strip()
+        decision = ({"decision": "approved"} if final == gen["proposal"].strip()
+                    else {"decision": "edited", "text": final})
+        try:
+            last_event(resume_pipeline(gen["run_id"], decision))
+            st.caption(f"Saved to memory as {decision['decision']}")
+        except ValueError:
+            pass
+        st.session_state.generated = None
     if publish_here:
         with st.spinner("Publishing. Don't leave this page (videos can take a few minutes)..."):
             post = publish_post(post_id)
