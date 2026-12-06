@@ -1,0 +1,9 @@
+{
+  "name": "Eldar",
+  "genre": "סרטוני נגינה על בס: קאברים וג'אמים, רוק ומטאל ופאנק",
+  "instagram": {
+    "token_env": "INSTAGRAM_ACCESS_TOKEN",
+    "user_env": "INSTAGRAM_USER_ID"
+  },
+  "chat_ids": [459763480]
+}

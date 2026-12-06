@@ -73,11 +73,33 @@ def init_db():
             )
         """)
 
+        # שלב 6: פוסט אחד לכל פרסום באינסטגרם (מיידי או מתוזמן)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS posts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                run_id TEXT REFERENCES runs(run_id),
+                media_type TEXT NOT NULL,
+                media_path TEXT NOT NULL,
+                caption TEXT NOT NULL,
+                account TEXT NOT NULL,
+                ai_label INTEGER NOT NULL DEFAULT 0,
+                scheduled_at TEXT NOT NULL,
+                status TEXT NOT NULL,
+                media_id TEXT,
+                permalink TEXT,
+                error TEXT,
+                published_at TEXT
+            )
+        """)
+
         # מיגרציות: עמודות שנוספו אחרי שהטבלה כבר נוצרה
         add_column_if_missing(conn, "llm_calls", "run_id", "TEXT")
         add_column_if_missing(conn, "llm_calls", "error_type", "TEXT")
         # מתי ההרצה זזה לאחרונה. הרצה שהמשיכה אחרי יום היא לא "תקועה" רק כי started_at ישן
         add_column_if_missing(conn, "runs", "updated_at", "TEXT")
+        # multi-artist: לכל פוסט האמן שלו. הפוסטים שנוצרו לפני כן היו כולם של @ldbass37, כלומר של eldar
+        add_column_if_missing(conn, "posts", "artist_id", "TEXT DEFAULT 'eldar'")
 
 
 def add_column_if_missing(conn, table, column, col_type):

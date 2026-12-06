@@ -1,0 +1,9 @@
+{
+  "name": "Bason",
+  "genre": "ראפ והיפ-הופ ישראלי בעברית, עם השפעות רוק",
+  "instagram": {
+    "token_env": "INSTAGRAM_ACCESS_TOKEN_BASON",
+    "user_env": "INSTAGRAM_USER_ID_BASON"
+  },
+  "chat_ids": []
+}

@@ -13,8 +13,9 @@ from core.memory import load_memory
 from core.logger import new_run_id, start_run, finish_run, save_human_decision, set_run_status
 from core.notify import send_alert
 from core.utils import output_path
-from agents.researcher import get_research, GENRE
-from agents.copywriter import write_post, ARTIST_ID
+from agents.researcher import get_research
+from agents.copywriter import write_post
+from core.artists import DEFAULT_ARTIST, load_artist
 from agents.critic import review
 
 MAX_REVISIONS = 2       # סבבי תיקון אוטומטיים לפי המבקר
@@ -92,7 +93,8 @@ def memory_node(state: State):
 
 def research_node(state: State):
     print("[researcher] starting")
-    return {"research": get_research(GENRE, run_id=state["run_id"])}
+    artist_id = state["artist_id"]
+    return {"research": get_research(load_artist(artist_id)["genre"], run_id=state["run_id"], artist_id=artist_id)}
 
 
 def copywriter_node(state: State):
@@ -110,6 +112,7 @@ def copywriter_node(state: State):
             previous=state["shown_drafts"],
             feedback=feedback,
             memory=state["memory"],
+            artist_id=state["artist_id"],
         )
         return {"drafts": drafts, "human_feedback": None}
 
@@ -117,7 +120,8 @@ def copywriter_node(state: State):
     if state["critique"] is None:
         print("[copywriter] first draft")
         drafts, _ = write_post(
-            state["song"], run_id=state["run_id"], research=state["research"], memory=state["memory"]
+            state["song"], run_id=state["run_id"], research=state["research"], memory=state["memory"],
+            artist_id=state["artist_id"],
         )
         return {"drafts": drafts}
 
@@ -131,6 +135,7 @@ def copywriter_node(state: State):
         previous=state["drafts"],
         feedback=format_feedback(state["critique"]),
         memory=state["memory"],
+        artist_id=state["artist_id"],
     )
     return {"drafts": drafts, "revisions": revision}
 
@@ -140,7 +145,7 @@ def critic_node(state: State):
     if state["drafts"] is None:
         print("[critic] no drafts to review")
         return {"critique": None}
-    critique, _ = review(state["song"], state["drafts"], run_id=state["run_id"])
+    critique, _ = review(state["song"], state["drafts"], run_id=state["run_id"], artist_id=state["artist_id"])
     if critique is None:
         return {"critique": None}
     avg = best_version(critique)["average"]
@@ -199,6 +204,8 @@ def human_node(state: State):
     }
     if decision["decision"] == "approved":
         decision["text"] = text
+    # "dismissed": האדם לא בחר באף גרסה (למשל ביקש גרסאות חדשות בדשבורד).
+    # ההרצה נסגרת, והזיכרון מתעלם ממנה: זה לא אישור וגם לא דחייה עם סיבה
     print(f"[human] {decision['decision']}")
 
     update = {"human_decision": decision, "human_history": state["human_history"] + [decision]}
@@ -346,7 +353,7 @@ def _drive(graph_input, run_id):
         yield "done", {"run_id": run_id, "summary": summary, "total_cost": cost}
 
 
-def stream_pipeline(song, artist_id=ARTIST_ID):
+def stream_pipeline(song, artist_id=DEFAULT_ARTIST):
     """הרצה חדשה. generator: מחזיר כל שלב ברגע שהוא מסתיים"""
     run_id = new_run_id()
     start_run(run_id, artist_id, song)
@@ -401,7 +408,7 @@ def last_event(events):
     return last
 
 
-def run_pipeline(song, artist_id=ARTIST_ID):
+def run_pipeline(song, artist_id=DEFAULT_ARTIST):
     # בלי להציג שלבים: מריצים עד שהגרף עוצר לאדם או נגמר
     event, data = last_event(stream_pipeline(song, artist_id))
     return data["run_id"], data["summary"], data["total_cost"]

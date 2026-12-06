@@ -3,6 +3,8 @@ from pathlib import Path
 import anthropic
 import json
 import time
+from functools import lru_cache
+from core.artists import DEFAULT_ARTIST, load_artist
 from core.logger import init_db, log_call, log_error, save_draft, new_run_id
 from core.utils import output_path
 
@@ -10,11 +12,9 @@ load_dotenv()
 client = anthropic.Anthropic(max_retries=3, timeout=60)  # שניות. ברירת המחדל היא 10 דקות
 init_db()
 
-ARTIST_ID = "bason"
+ARTIST_ID = DEFAULT_ARTIST  # לתאימות: סקריפטים ישנים מייבאים את השם הזה
 MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 4000
-
-profile = Path("data/artist_profile.md").read_text(encoding="utf-8")
 
 FORMAT = """
 ## המשימה שלך
@@ -27,6 +27,7 @@ FORMAT = """
 - האשטאגים רק בשדה hashtags, לא בתוך הטקסט של הגרסאות.
 - רק גרסה אחת מתוך השלוש מסתיימת בבקשה מהקהל לכתוב בתגובות. השתיים האחרות מסתיימות אחרת.
 - עובדות רק מהתיאור או מהפרופיל. רגשות ודעות של האמן מותרים, פרטים מומצאים לא.
+- שפת הפוסט: כמו שפת התיאור (עברית או אנגלית), אלא אם הפרופיל או התיאור אומרים אחרת.
 
 האשטאגים באותיות קטנות, עם #, לא יותר מ-5.
 """
@@ -54,11 +55,13 @@ POST_SCHEMA = {
     "additionalProperties": False,
 }
 
-SYSTEM_PROMPT = f"""
+@lru_cache  # הפרומפט נבנה פעם אחת לכל אמן
+def system_prompt(artist_id):
+    return f"""
 אתה כותב את הפוסטים לאינסטגרם של האמן שמתואר למטה.
 כתוב בדיוק בקול שלו, לפי הדוגמאות.
 
-{profile}
+{load_artist(artist_id)["profile"]}
 """ + FORMAT
 
 
@@ -85,7 +88,8 @@ def build_user_message(song, research=None, previous=None, feedback=None, memory
     return message
 
 
-def write_post(song, run_id=None, research=None, previous=None, feedback=None, memory=None):
+def write_post(song, run_id=None, research=None, previous=None, feedback=None, memory=None,
+               artist_id=DEFAULT_ARTIST):
     if run_id is None:
         run_id = new_run_id()
 
@@ -94,13 +98,13 @@ def write_post(song, run_id=None, research=None, previous=None, feedback=None, m
         response = client.messages.create(
             model=MODEL,
             max_tokens=MAX_TOKENS,
-            system=SYSTEM_PROMPT,
+            system=system_prompt(artist_id),
             messages=[{"role": "user", "content": build_user_message(song, research, previous, feedback, memory)}],
             output_config={"format": {"type": "json_schema", "schema": POST_SCHEMA}},
         )
     except anthropic.APIError as e:
         duration_ms = int((time.time() - start) * 1000)
-        log_error(ARTIST_ID, "copywriter", MODEL, duration_ms, e, run_id)
+        log_error(artist_id, "copywriter", MODEL, duration_ms, e, run_id)
         print(f"ERROR: {type(e).__name__}: {e}")
         raise
     duration_ms = int((time.time() - start) * 1000)
@@ -128,10 +132,10 @@ def write_post(song, run_id=None, research=None, previous=None, feedback=None, m
             f.write(raw)
         print(f"Copywriter failed (stop_reason={response.stop_reason}): {e}. Raw answer saved to outputs/output.txt")
 
-    cost, call_id = log_call(ARTIST_ID, "copywriter", MODEL, response, duration_ms, success, run_id)
+    cost, call_id = log_call(artist_id, "copywriter", MODEL, response, duration_ms, success, run_id)
 
     if success:
-        save_draft(ARTIST_ID, call_id, song, data)
+        save_draft(artist_id, call_id, song, data)
 
     return data, cost
 

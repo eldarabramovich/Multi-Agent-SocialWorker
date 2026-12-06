@@ -4,6 +4,8 @@ import anthropic
 import json
 import sqlite3
 import time
+from functools import lru_cache
+from core.artists import DEFAULT_ARTIST, load_artist
 from core.logger import init_db, log_call, log_error, new_run_id, DB_PATH
 from core.utils import output_path
 
@@ -11,7 +13,7 @@ load_dotenv()
 client = anthropic.Anthropic(max_retries=3, timeout=120)  # שניות. ברירת המחדל היא 10 דקות
 init_db()
 
-ARTIST_ID = "bason"
+ARTIST_ID = DEFAULT_ARTIST
 MODEL = "claude-sonnet-5-5"
 MAX_TOKENS = 4000
 
@@ -19,8 +21,6 @@ MAX_TOKENS = 4000
 CRITERIA = ["voice", "format", "facts"]
 MIN_SCORE = 3      # אף קריטריון לא מתחת ל-3
 MIN_AVERAGE = 4    # ממוצע לפחות 4
-
-profile = Path("data/artist_profile.md").read_text(encoding="utf-8")
 
 RUBRIC = """
 ## הרובריקה
@@ -37,6 +37,8 @@ RUBRIC = """
 
 ## פורמט התשובה
 לכל גרסה כתוב ב-feedback משפט אחד: מה בדיוק לתקן.
+תאר מה חסר או מה לא עובד, למשל "הבדיחה לא על עצמו" או "הפתיחה גנרית".
+אל תצטט משפטים או בדיחות מהפוסטים בפרופיל כדוגמה למה לכתוב: הכותב יעתיק אותם מילה במילה.
 """
 
 # המבנה של התשובה מוגדר כאן, לא בפרומפט.
@@ -68,12 +70,14 @@ CRITIQUE_SCHEMA = {
     "additionalProperties": False,
 }
 
-SYSTEM_PROMPT = f"""
+@lru_cache
+def system_prompt(artist_id):
+    return f"""
 אתה עורך קשוח שבודק פוסטים לאינסטגרם לפני שהם נשלחים לאמן לאישור.
 התפקיד שלך הוא למצוא בעיות, לא לפרגן. ציון 5 שמור לפוסט שהאמן היה מעלה בלי לשנות מילה.
 
 ## האמן
-{profile}
+{load_artist(artist_id)["profile"]}
 """ + RUBRIC
 
 
@@ -90,7 +94,7 @@ def evaluate(result):
     return result
 
 
-def review(song, drafts, run_id=None):
+def review(song, drafts, run_id=None, artist_id=DEFAULT_ARTIST):
     if run_id is None:
         run_id = new_run_id()
 
@@ -104,13 +108,13 @@ def review(song, drafts, run_id=None):
         response = client.messages.create(
             model=MODEL,
             max_tokens=MAX_TOKENS,
-            system=SYSTEM_PROMPT,
+            system=system_prompt(artist_id),
             messages=[{"role": "user", "content": user_message}],
             output_config={"format": {"type": "json_schema", "schema": CRITIQUE_SCHEMA}},
         )
     except anthropic.APIError as e:
         duration_ms = int((time.time() - start) * 1000)
-        log_error(ARTIST_ID, "critic", MODEL, duration_ms, e, run_id)
+        log_error(artist_id, "critic", MODEL, duration_ms, e, run_id)
         print(f"ERROR: {type(e).__name__}: {e}")
         raise
     duration_ms = int((time.time() - start) * 1000)
@@ -133,7 +137,7 @@ def review(song, drafts, run_id=None):
             f.write(raw)
         print(f"Critic failed (stop_reason={response.stop_reason}). Raw answer saved to outputs/output.txt")
 
-    cost, _ = log_call(ARTIST_ID, "critic", MODEL, response, duration_ms, success, run_id)
+    cost, _ = log_call(artist_id, "critic", MODEL, response, duration_ms, success, run_id)
     return result, cost
 
 
