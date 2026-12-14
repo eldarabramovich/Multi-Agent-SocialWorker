@@ -16,6 +16,15 @@ ARTISTS_DIR = Path("data/artists")
 DEFAULT_ARTIST = os.getenv("DEFAULT_ARTIST", "bason")
 
 
+# שלושת הסגנונות שהקופירייטר כותב, אם ב-artist.json אין "styles" משלו.
+# כל אמן יכול להגדיר שלושה משלו: סגנון שלא מתאים לקול שלו (למשל "funny") מייצר רעש קבוע
+DEFAULT_STYLES = {
+    "hype": "אנרגטית, עם קריאה לפעולה",
+    "personal": "אישית ורגשית",
+    "funny": "עם הומור",
+}
+
+
 class ArtistError(Exception):
     pass
 
@@ -29,6 +38,14 @@ def load_artist(artist_id):
     except FileNotFoundError as e:
         raise ArtistError(f"artist '{artist_id}' is missing {Path(e.filename).name}") from None
     return {"id": artist_id, **config, "profile": profile}
+
+
+def styles_for(artist_id):
+    """{שם סגנון: תיאור} של האמן. בדיוק 3, כי ככה בנוי הפורמט והתצוגה"""
+    styles = load_artist(artist_id).get("styles") or DEFAULT_STYLES
+    if len(styles) != 3:
+        raise ArtistError(f"artist '{artist_id}' must define exactly 3 styles, got {len(styles)}")
+    return styles
 
 
 def list_artists():

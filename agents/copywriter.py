@@ -4,7 +4,7 @@ import anthropic
 import json
 import time
 from functools import lru_cache
-from core.artists import DEFAULT_ARTIST, load_artist
+from core.artists import DEFAULT_ARTIST, load_artist, styles_for
 from core.logger import init_db, log_call, log_error, save_draft, new_run_id
 from core.utils import output_path
 
@@ -19,9 +19,7 @@ MAX_TOKENS = 4000
 FORMAT = """
 ## המשימה שלך
 כתוב 3 גרסאות שונות של פוסט, בשורות קצרות כמו בדוגמאות:
-1. hype: אנרגטית, עם קריאה לפעולה
-2. personal: אישית ורגשית
-3. funny: עם הומור
+{styles}
 - השתמש בדוגמאות של האמן כדי ללמוד את הקול שלו, לא כדי להעתיק. אסור להעתיק משפטים שלמים מהדוגמאות.
 - ביטויי חתימה קצרים של האמן (כמו "תכתבו לי אתם" או "שימו אוזן") מותרים, אבל לכל היותר פעם אחת בכל שלוש הגרסאות יחד.
 - האשטאגים רק בשדה hashtags, לא בתוך הטקסט של הגרסאות.
@@ -33,7 +31,8 @@ FORMAT = """
 """
 
 
-# המבנה של התשובה נאכף על ידי ה-API, כמו אצל המבקר
+# המבנה של התשובה נאכף על ידי ה-API, כמו אצל המבקר.
+# הסגנונות שונים לכל אמן, אז הסכמה נבנית לכל אמן (post_schema למטה)
 POST_SCHEMA = {
     "type": "object",
     "properties": {
@@ -55,14 +54,22 @@ POST_SCHEMA = {
     "additionalProperties": False,
 }
 
+@lru_cache
+def post_schema(artist_id):
+    schema = json.loads(json.dumps(POST_SCHEMA))  # עותק עמוק, כדי לא לשנות את התבנית
+    schema["properties"]["versions"]["items"]["properties"]["style"]["enum"] = list(styles_for(artist_id))
+    return schema
+
+
 @lru_cache  # הפרומפט נבנה פעם אחת לכל אמן
 def system_prompt(artist_id):
+    styles = "\n".join(f"{i}. {name}: {desc}" for i, (name, desc) in enumerate(styles_for(artist_id).items(), 1))
     return f"""
 אתה כותב את הפוסטים לאינסטגרם של האמן שמתואר למטה.
 כתוב בדיוק בקול שלו, לפי הדוגמאות.
 
 {load_artist(artist_id)["profile"]}
-""" + FORMAT
+""" + FORMAT.replace("{styles}", styles)
 
 
 def build_user_message(song, research=None, previous=None, feedback=None, memory=None):
@@ -100,7 +107,7 @@ def write_post(song, run_id=None, research=None, previous=None, feedback=None, m
             max_tokens=MAX_TOKENS,
             system=system_prompt(artist_id),
             messages=[{"role": "user", "content": build_user_message(song, research, previous, feedback, memory)}],
-            output_config={"format": {"type": "json_schema", "schema": POST_SCHEMA}},
+            output_config={"format": {"type": "json_schema", "schema": post_schema(artist_id)}},
         )
     except anthropic.APIError as e:
         duration_ms = int((time.time() - start) * 1000)
@@ -123,7 +130,7 @@ def write_post(song, run_id=None, research=None, previous=None, feedback=None, m
         data = json.loads(raw)
         # הסכמה לא סופרת: את "בדיוק 3 גרסאות, כל סגנון פעם אחת" בודקים בקוד
         styles = sorted(v["style"] for v in data["versions"])
-        if styles != ["funny", "hype", "personal"]:
+        if styles != sorted(styles_for(artist_id)):
             raise ValueError(f"expected one version per style, got {styles}")
         success = True
     except (json.JSONDecodeError, ValueError) as e:

@@ -5,7 +5,7 @@ import json
 import sqlite3
 import time
 from functools import lru_cache
-from core.artists import DEFAULT_ARTIST, load_artist
+from core.artists import DEFAULT_ARTIST, load_artist, styles_for
 from core.logger import init_db, log_call, log_error, new_run_id, DB_PATH
 from core.utils import output_path
 
@@ -26,7 +26,7 @@ RUBRIC = """
 ## הרובריקה
 תן לכל גרסה ציון 1 עד 5 בכל קריטריון:
 - voice: האם זה נשמע בדיוק כמו האמן, לפי הדוגמאות? 1 = נשמע כמו פרסומת גנרית. 5 = אי אפשר להבדיל מפוסט שהוא כתב.
-- format: שורות קצרות, 1–2 אימוג'ים לכל היותר, ושורת פתיחה שתופסת את העין.
+- format: שורות קצרות, 1–2 אימוג'ים לכל היותר, ושורת פתיחה שמתאימה לקול של האמן (לא חייב גימיק).
 - facts: האם כל עובדה בפוסט נכונה? מותר להשתמש בעובדות מהתיאור ומהפרופיל של האמן (שירים, תאריכי יציאה, צוות, מספר השירים באלבום). מותר גם רגשות ודעות של האמן, כמו "השיר הזה קרוב ללב שלי". אסור להמציא פרטים שאפשר לבדוק: תאריכים, מקומות, פלטפורמות, מספרים, או מה שקרה באירוע. 5 = הכול מבוסס. 3 = קישוט קטן של פרט קיים. 1 = עובדה מומצאת.
 
 בנוסף, תן ציון אחד לכל ההאשטאגים (hashtags_score): רלוונטיים, באותיות קטנות כמו אצל האמן, ולא יותר מ-5.
@@ -94,14 +94,25 @@ def evaluate(result):
     return result
 
 
-def review(song, drafts, run_id=None, artist_id=DEFAULT_ARTIST):
+@lru_cache
+def critique_schema(artist_id):
+    schema = json.loads(json.dumps(CRITIQUE_SCHEMA))
+    schema["properties"]["versions"]["items"]["properties"]["style"]["enum"] = list(styles_for(artist_id))
+    return schema
+
+
+def review(song, drafts, run_id=None, artist_id=DEFAULT_ARTIST, memory=None):
     if run_id is None:
         run_id = new_run_id()
 
-    user_message = (
-        "## התיאור שהקופירייטר קיבל\n" + song
-        + "\n\n## הטיוטות לבדיקה\n" + json.dumps(drafts, ensure_ascii=False, indent=2)
-    )
+    user_message = "## התיאור שהקופירייטר קיבל\n" + song
+    if memory:
+        # בלי זה המבקר שופט לפי הטעם שלו: נותן 4 לפוסט שעושה בדיוק מה שהאמן דחה
+        user_message += (
+            "\n\n## ההחלטות האחרונות של האמן\n" + memory
+            + "\n\nאם גרסה חוזרת על משהו שהאמן דחה, ציון ה-voice שלה לכל היותר 2, וכתוב את זה ב-feedback."
+        )
+    user_message += "\n\n## הטיוטות לבדיקה\n" + json.dumps(drafts, ensure_ascii=False, indent=2)
 
     start = time.time()
     try:
@@ -110,7 +121,7 @@ def review(song, drafts, run_id=None, artist_id=DEFAULT_ARTIST):
             max_tokens=MAX_TOKENS,
             system=system_prompt(artist_id),
             messages=[{"role": "user", "content": user_message}],
-            output_config={"format": {"type": "json_schema", "schema": CRITIQUE_SCHEMA}},
+            output_config={"format": {"type": "json_schema", "schema": critique_schema(artist_id)}},
         )
     except anthropic.APIError as e:
         duration_ms = int((time.time() - start) * 1000)

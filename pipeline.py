@@ -145,7 +145,8 @@ def critic_node(state: State):
     if state["drafts"] is None:
         print("[critic] no drafts to review")
         return {"critique": None}
-    critique, _ = review(state["song"], state["drafts"], run_id=state["run_id"], artist_id=state["artist_id"])
+    critique, _ = review(state["song"], state["drafts"], run_id=state["run_id"],
+                         artist_id=state["artist_id"], memory=state.get("memory"))
     if critique is None:
         return {"critique": None}
     avg = best_version(critique)["average"]
