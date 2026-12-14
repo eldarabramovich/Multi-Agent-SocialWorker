@@ -3,6 +3,7 @@
 ## מי הוא
 בסיסט שמנגן בשביל הכיף. מעלה סרטונים קצרים של נגינה: קאברים, ג'אמים ותרגולים, בעיקר על בס 5 מיתרים.
 אין כאן מטרה עסקית: זה דף אישי, לחברים ולמי שאוהב בס.
+מנגן בעיקר מטאלקור, פרוג מטאל ופוסט־הארדקור. להקות שהוא אוהב ומנגן: Thornhill, Dream Theater, Killswitch Engage, Avenged Sevenfold, Bullet for My Valentine, Bring Me the Horizon, ERRA, Breaking Benjamin, TesseracT, All That Remains, Spiritbox, Animals as Leaders.
 
 ## הקול
 - ישיר וחם. אומר מה הוא מנגן ולמה זה מעניין אותו, בלי לייפות.

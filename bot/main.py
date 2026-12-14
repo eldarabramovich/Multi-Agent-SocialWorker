@@ -349,6 +349,11 @@ async def new_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def got_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # אם הבוט מחכה לפרטים על פוסט אימון, ההודעה הזאת היא הפרטים
+    if "practice_topic" in context.user_data:
+        await practice_with_details(update, context)
+        return ConversationHandler.END
+
     # אם הבוט מחכה ל"למה?" על כיתוב, ההודעה הזאת היא ההערה ולא פוסט חדש
     if "awaiting_why" in context.user_data:
         await save_why(update, context)
@@ -583,13 +588,36 @@ def next_practice_topic(context, artist_id):
 
 
 async def run_practice(message, context, chat_id, topic=None):
+    """בוחר נושא ושואל משפט אחד עליו. פרט אמיתי ממך = פוסט עם בסיס, בלי המצאות"""
     artist_id = current_artist(chat_id)
     topic = topic or next_practice_topic(context, artist_id)
+    context.user_data["practice_topic"] = topic
     await message.reply_text(
-        f"🎯 פוסט אימון: {topic}\n"
-        "ערוך עד שזה נשמע כמוך. עריכה מלמדת הכי הרבה, ודחייה עם סיבה מלמדת את מה להימנע"
+        f"🎯 פוסט אימון: {topic}\n\n"
+        "משפט אחד ממך: למה השיר הזה, או מה מעניין בקו הבס?",
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton("⏭ בלי פרטים", callback_data="practice:go"),
+            InlineKeyboardButton("🔀 שיר אחר", callback_data="practice:next"),
+        ]]),
     )
-    await start_pipeline(message, chat_id, topic)
+
+
+async def practice_with_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    topic = context.user_data.pop("practice_topic")
+    await start_pipeline(update.message, update.effective_chat.id, f"{topic}\n{update.message.text.strip()}")
+
+
+async def on_practice_go(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    if update.effective_chat.id not in ALLOWED_CHAT_IDS:
+        return
+    await query.edit_message_reply_markup(reply_markup=None)
+    topic = context.user_data.pop("practice_topic", None)
+    if topic is None:
+        await query.message.reply_text("לא מצאתי נושא. שלח /practice")
+        return
+    await start_pipeline(query.message, update.effective_chat.id, topic)
 
 
 async def practice(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -694,6 +722,7 @@ def main():
     app.add_handler(CallbackQueryHandler(on_why, pattern=r"^why:"))
     app.add_handler(CallbackQueryHandler(on_train_next, pattern=r"^train:next$"))
     app.add_handler(CallbackQueryHandler(on_practice_next, pattern=r"^practice:next$"))
+    app.add_handler(CallbackQueryHandler(on_practice_go, pattern=r"^practice:go$"))
     # /cancel גם מחוץ לשיחה, למשל כשהבוט מחכה לעריכה או לסיבת דחייה
     app.add_handler(CommandHandler("cancel", cancel, filters=allowed))
     app.add_handler(MessageHandler(~allowed, unauthorized))
