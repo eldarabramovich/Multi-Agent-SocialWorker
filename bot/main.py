@@ -18,6 +18,8 @@ from telegram.ext import (
 )
 
 from core.artists import DEFAULT_ARTIST, artist_for_chat
+from core.memory import load_memory
+from core.references import TAGS, add_reference, load_references, split_bulk, update_reference
 from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs
 from core.notify import send_alert
 from core.publisher import cancel_post, due_posts, list_posts, publish_post
@@ -51,7 +53,10 @@ WATCHDOG_EVERY_SECONDS = 300
 SCHEDULER_EVERY_SECONDS = 60
 
 # המצבים של השיחה. כמו צמתים בגרף: הבוט תמיד יודע באיזה שלב הוא נמצא
-ASK_TOPIC, ASK_DETAILS = range(2)
+ASK_TOPIC, ASK_DETAILS, ASK_REF = range(3)
+
+# כמה כיתובים מסומנים ✅ צריך לפני שבונים RAG
+REF_GOAL = 20
 
 
 # ---------- תצוגה ----------
@@ -230,6 +235,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "היי! אני BandMate 🎤\n"
         "כתוב לי על מה הפוסט, ואני אכין גרסה.\n"
         "/new – פוסט חדש\n"
+        "\n🎙 אימון הקול:\n"
+        "/ref – להוסיף כיתוב שאהבת\n"
+        "/train – לשפוט כיתובים: זה אני או לא\n"
+        "/voice – מה המערכת יודעת על הקול שלך\n\n"
         "/pending – פוסטים שמחכים להחלטה\n"
         "/forget <run_id> – לא ללמוד מהחלטה שהייתה טעות\n"
         "/close <run_id> – לסגור הרצה תקועה\n"
@@ -305,6 +314,11 @@ async def new_post(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def got_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # אם הבוט מחכה ל"למה?" על כיתוב, ההודעה הזאת היא ההערה ולא פוסט חדש
+    if "awaiting_why" in context.user_data:
+        await save_why(update, context)
+        return ConversationHandler.END
+
     # אם הבוט מחכה לעריכה או לסיבת דחייה, ההודעה הזאת היא התשובה ולא פוסט חדש
     if "awaiting" in context.user_data:
         await handle_followup(update, context)
@@ -347,6 +361,165 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def unauthorized(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # זר שכותב לבוט לא מקבל תשובה בכלל. רק רושמים שזה קרה
     log.warning(f"Unauthorized message from chat_id={update.effective_chat.id}")
+
+
+# ---------- אימון הקול ----------
+# ספריית ההשראה (core/references.py) היא אותה ספרייה של דף Train בדשבורד.
+# זה לא fine-tuning: אוספים דוגמאות ושיפוטים, ובשלב ה-RAG הם ייכנסו לפרומפט.
+
+def current_artist(chat_id):
+    return artist_for_chat(chat_id) or DEFAULT_ARTIST
+
+
+async def ask_ref(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "שלח לי כיתוב שאהבת איך שהוא כתוב ✍️\n"
+        "כמה בבת אחת? שורה עם --- בין כיתוב לכיתוב\n"
+        "/cancel – ביטול"
+    )
+    return ASK_REF
+
+
+async def got_ref(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    texts = split_bulk(update.message.text)
+    if not texts:
+        await update.message.reply_text("לא מצאתי כיתוב. נסה שוב עם /ref")
+        return ConversationHandler.END
+    # שומרים עד שיבחרו סוג. עוד לא כותבים לקובץ
+    context.user_data["ref_texts"] = texts
+    await update.message.reply_text(
+        f"קיבלתי {len(texts)} כיתובים. מה הסוג?",
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton(tag, callback_data=f"reftag:{tag}") for tag in TAGS
+        ]]),
+    )
+    return ConversationHandler.END
+
+
+async def on_ref_tag(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    if update.effective_chat.id not in ALLOWED_CHAT_IDS:
+        return
+    await query.edit_message_reply_markup(reply_markup=None)
+    texts = context.user_data.pop("ref_texts", None)
+    if not texts:
+        await query.message.reply_text("לא מצאתי כיתובים לשמור. שלח שוב עם /ref")
+        return
+    tag = query.data.split(":", 1)[1]
+    artist_id = current_artist(update.effective_chat.id)
+    added = sum(1 for t in texts if add_reference(artist_id, t, tag))
+    duplicates = len(texts) - added
+    await query.message.reply_text(
+        f"נוספו {added} ✅" + (f" ({duplicates} כבר היו בספרייה)" if duplicates else ""),
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⚖️ לשפוט עכשיו", callback_data="train:next")]]),
+    )
+
+
+async def send_next_ref(message, context, artist_id):
+    refs = load_references(artist_id)
+    queue = [r for r in refs if r["verdict"] is None]
+    if not queue:
+        await message.reply_text("אין כיתובים שמחכים לשיפוט 👌\nהוסף עוד עם /ref")
+        return
+    skipped = context.user_data.setdefault("skipped_refs", set())
+    waiting = [r for r in queue if r["id"] not in skipped]
+    if not waiting:
+        # דילגת על כולם: מתחילים סבב חדש
+        skipped.clear()
+        waiting = queue
+    ref = waiting[0]
+    me = sum(r["verdict"] == "me" for r in refs)
+    await message.reply_text(
+        f"{ref['text']}\n\n— {ref['tag']} · נשארו {len(queue)} · ✅ {me}/{REF_GOAL}",
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton("✅ זה אני", callback_data=f"judge:me:{ref['id']}"),
+            InlineKeyboardButton("❌ לא אני", callback_data=f"judge:not_me:{ref['id']}"),
+            InlineKeyboardButton("⏭ דלג", callback_data=f"judge:skip:{ref['id']}"),
+        ]]),
+    )
+
+
+async def train(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("תקרא ותחליט מהר. ככה מגלים קול: מהתגובה, לא מהגדרה 🎯")
+    await send_next_ref(update.message, context, current_artist(update.effective_chat.id))
+
+
+async def on_train_next(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    if update.effective_chat.id not in ALLOWED_CHAT_IDS:
+        return
+    await query.edit_message_reply_markup(reply_markup=None)
+    await send_next_ref(query.message, context, current_artist(update.effective_chat.id))
+
+
+async def on_judge(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    if update.effective_chat.id not in ALLOWED_CHAT_IDS:
+        return
+    _, verdict, ref_id = query.data.split(":", 2)
+    artist_id = current_artist(update.effective_chat.id)
+    if verdict == "skip":
+        context.user_data.setdefault("skipped_refs", set()).add(ref_id)
+        await query.edit_message_reply_markup(reply_markup=None)
+    else:
+        try:
+            update_reference(artist_id, ref_id, verdict=verdict)
+        except KeyError:
+            await query.message.reply_text("הכיתוב הזה כבר לא בספרייה")
+            return
+        # במקום שלושת הכפתורים: אפשרות להוסיף "למה". ההערה מלמדת יותר מהכיתוב עצמו
+        await query.edit_message_reply_markup(reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton(("✅" if verdict == "me" else "❌") + " · 📝 להוסיף למה", callback_data=f"why:{ref_id}")
+        ]]))
+    await send_next_ref(query.message, context, artist_id)
+
+
+async def on_why(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    if update.effective_chat.id not in ALLOWED_CHAT_IDS:
+        return
+    await query.edit_message_reply_markup(reply_markup=None)
+    context.user_data["awaiting_why"] = query.data.split(":", 1)[1]
+    await query.message.reply_text("במשפט אחד: מה בכיתוב הזה כן (או לא) אתה?")
+
+
+async def save_why(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    ref_id = context.user_data.pop("awaiting_why")
+    try:
+        update_reference(current_artist(update.effective_chat.id), ref_id, note=update.message.text.strip())
+        await update.message.reply_text("נשמר 👌")
+    except KeyError:
+        await update.message.reply_text("הכיתוב הזה כבר לא בספרייה")
+
+
+async def voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """מה המערכת יודעת על הקול שלך כרגע: ספריית ההשראה והזיכרון מההחלטות"""
+    chat_id = update.effective_chat.id
+    artist_id = artist_for_chat(chat_id)
+    warning = ""
+    if artist_id is None:
+        # בלי זה, ההחלטות מהצ'אט הזה לא נכנסות לזיכרון של אף אמן (הסינון ב-core/memory.py)
+        artist_id = DEFAULT_ARTIST
+        warning = (
+            f"⚠️ ה-chat_id שלך ({chat_id}) לא רשום אצל אף אמן.\n"
+            f"ההחלטות שלך מכאן לא נכנסות לזיכרון של {artist_id}.\n"
+            f"הוסף אותו ל-chat_ids ב-data/artists/{artist_id}/artist.json והפעל את הבוט מחדש.\n\n"
+        )
+    refs = load_references(artist_id)
+    me = sum(r["verdict"] == "me" for r in refs)
+    not_me = sum(r["verdict"] == "not_me" for r in refs)
+    memory, count = await asyncio.to_thread(load_memory, artist_id)
+    text = (
+        f"{warning}🎙 הקול של {artist_id}\n"
+        f"ספריית השראה: {len(refs)} כיתובים · ✅ {me}/{REF_GOAL} · ❌ {not_me}\n"
+        f"החלטות על פוסטים שנכנסות לזיכרון: {count}\n\n"
+        + (f"מה הקופירייטר מקבל היום:\n{memory}" if memory else "עוד אין החלטות בזיכרון. /new ואשר, ערוך או דחה")
+    )
+    await update.message.reply_text(text[:4000])  # מגבלה של טלגרם: 4096 תווים להודעה
 
 
 # ---------- שומר (watchdog) ----------
@@ -404,6 +577,7 @@ def main():
         # שיחה מתחילה ב-/new, או סתם בהודעת טקסט
         entry_points=[
             CommandHandler("new", new_post, filters=allowed),
+            CommandHandler("ref", ask_ref, filters=allowed),
             MessageHandler(allowed & text, got_topic),
         ],
         states={
@@ -412,6 +586,7 @@ def main():
                 MessageHandler(allowed & text, got_details),
                 CommandHandler("skip", skip_details, filters=allowed),
             ],
+            ASK_REF: [MessageHandler(allowed & text, got_ref)],
         },
         fallbacks=[CommandHandler("cancel", cancel, filters=allowed)],
     )
@@ -423,9 +598,15 @@ def main():
     app.add_handler(CommandHandler("close", close, filters=allowed))
     app.add_handler(CommandHandler("scheduled", scheduled, filters=allowed))
     app.add_handler(CommandHandler("unschedule", unschedule, filters=allowed))
+    app.add_handler(CommandHandler("train", train, filters=allowed))
+    app.add_handler(CommandHandler("voice", voice, filters=allowed))
     app.add_handler(conversation)
     app.add_handler(CallbackQueryHandler(on_decision, pattern=r"^(approve|edit|reject):"))
     app.add_handler(CallbackQueryHandler(on_confirm, pattern=r"^confirm_(post|note):"))
+    app.add_handler(CallbackQueryHandler(on_ref_tag, pattern=r"^reftag:"))
+    app.add_handler(CallbackQueryHandler(on_judge, pattern=r"^judge:"))
+    app.add_handler(CallbackQueryHandler(on_why, pattern=r"^why:"))
+    app.add_handler(CallbackQueryHandler(on_train_next, pattern=r"^train:next$"))
     # /cancel גם מחוץ לשיחה, למשל כשהבוט מחכה לעריכה או לסיבת דחייה
     app.add_handler(CommandHandler("cancel", cancel, filters=allowed))
     app.add_handler(MessageHandler(~allowed, unauthorized))
