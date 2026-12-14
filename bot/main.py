@@ -1,6 +1,7 @@
 # בוט טלגרם – שלב 4: הרצת הסוכנים והחלטת אדם דרך interrupt ו-checkpoint.
 # הפעלה מתיקיית השורש:  python -m bot.main
 import asyncio
+import random
 import difflib
 import logging
 import os
@@ -17,7 +18,7 @@ from telegram.ext import (
     filters,
 )
 
-from core.artists import DEFAULT_ARTIST, artist_for_chat
+from core.artists import ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat
 from core.memory import load_memory
 from core.references import TAGS, add_reference, load_references, split_bulk, update_reference
 from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs
@@ -58,6 +59,30 @@ ASK_TOPIC, ASK_DETAILS, ASK_REF = range(3)
 # כמה כיתובים מסומנים ✅ צריך לפני שבונים RAG
 REF_GOAL = 20
 
+# נושאים למצב אימון (/practice), אם לאמן אין קובץ practice_topics.txt משלו.
+# בכוונה בלי פרטים אישיים (איפה, עם איזה בס), כדי שהסוכן לא "ידע" דברים לא נכונים.
+# נושאים אמיתיים שלך (סרטונים שהעלית או מתכנן) מלמדים יותר: שים אותם בקובץ, שורה לכל נושא
+DEFAULT_PRACTICE_TOPICS = [
+    "קאבר בס ל-Another One Bites the Dust של Queen",
+    "קאבר בס ל-Billie Jean של מייקל ג'קסון",
+    "קאבר בס ל-Hysteria של Muse",
+    "קאבר בס ל-Can't Stop של Red Hot Chili Peppers",
+    "קאבר בס ל-Come Together של הביטלס",
+    "קאבר בס ל-Seven Nation Army של The White Stripes",
+    "קאבר בס ל-Longview של Green Day",
+    "קאבר בס ל-Schism של Tool",
+    "קאבר בס ל-Uptown Funk של Bruno Mars",
+    "קאבר בס ל-Money של Pink Floyd",
+    "קאבר בס ל-Le Freak של Chic",
+    "קאבר בס ל-Smells Like Teen Spirit של נירוונה",
+    "קאבר בס ל-Feel Good Inc של Gorillaz",
+    "קאבר בס ל'רכבת לילה לקהיר' של משינה",
+    "ג'אם פאנק מאולתר על גרוב אחד, בלי שיר מוכר",
+    "ג'אם רוק על ריף מקורי",
+    "תרגול סלאפ: גרוב פשוט בלופ",
+    "סרטון 'נחשו את השיר': רק קו הבס, בלי מילים",
+]
+
 
 # ---------- תצוגה ----------
 
@@ -96,32 +121,41 @@ async def show_outcome(message, event, data):
     decision = data["summary"]["human_decision"]
     cost = f"${data['total_cost']:.3f}"
     if decision is None:
-        await message.reply_text(f"לא נוצרו טיוטות. run_id: {run_id} · {cost}")
+        text = f"לא נוצרו טיוטות. run_id: {run_id} · {cost}"
     elif decision["decision"] == "approved":
-        await message.reply_text(f"✅ אושר ונשמר · {cost}")
+        text = f"✅ אושר ונשמר · {cost}"
     elif decision["decision"] == "edited":
-        await message.reply_text(f"✏️ הגרסה שלך נשמרה · {cost}")
+        text = f"✏️ הגרסה שלך נשמרה · {cost}"
     else:
-        await message.reply_text(f"❌ נדחה {MAX_HUMAN_ROUNDS + 1} פעמים, ההרצה נסגרה · {cost}")
+        text = f"❌ נדחה {MAX_HUMAN_ROUNDS + 1} פעמים, ההרצה נסגרה · {cost}"
+    # ההרצה נגמרה, אבל האימון לא: כפתור אחד לפוסט הבא
+    await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[
+        InlineKeyboardButton("🔁 עוד פוסט אימון", callback_data="practice:next")
+    ]]))
 
 
 # ---------- הרצה והמשך ----------
 
 async def run_new(update: Update, context: ContextTypes.DEFAULT_TYPE, song: str):
-    await update.message.reply_text("מריץ את הסוכנים 🎤 זה לוקח בערך חצי דקה עד דקה...")
-    log.info(f"New run for chat_id={update.effective_chat.id}, artist={artist_for_chat(update.effective_chat.id) or DEFAULT_ARTIST}")
+    await start_pipeline(update.message, update.effective_chat.id, song)
+
+
+async def start_pipeline(message, chat_id, song):
+    """מריץ הרצה חדשה. מקבל message ו-chat_id ולא update, כדי שגם כפתור יוכל להפעיל אותה"""
+    await message.reply_text("מריץ את הסוכנים 🎤 זה לוקח בערך חצי דקה עד דקה...")
+    log.info(f"New run for chat_id={chat_id}, artist={artist_for_chat(chat_id) or DEFAULT_ARTIST}")
     try:
         # הגרף הוא קוד רגיל (לא async) שרץ עד דקה. to_thread מריץ אותו ב-thread נפרד,
         # כדי שהבוט ימשיך לנשום בזמן ההמתנה. הוא רץ עד שהגרף עוצר לאדם (waiting)
         # האמן נקבע לפי מי שכותב: ה-chat_id שלו מופיע ב-artist.json של אמן אחד
-        artist_id = artist_for_chat(update.effective_chat.id) or DEFAULT_ARTIST
+        artist_id = artist_for_chat(chat_id) or DEFAULT_ARTIST
         event, data = await asyncio.to_thread(last_event, stream_pipeline(song, artist_id))
     except Exception as e:
         # ההרצה כבר נרשמה בטבלת runs עם status='error'. כאן רק מודיעים למשתמש
         log.exception("Pipeline failed")
-        await update.message.reply_text(f"❌ ההרצה נכשלה: {type(e).__name__}")
+        await message.reply_text(f"❌ ההרצה נכשלה: {type(e).__name__}")
         return
-    await show_outcome(update.message, event, data)
+    await show_outcome(message, event, data)
 
 
 async def resume(message, run_id, decision):
@@ -236,6 +270,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "כתוב לי על מה הפוסט, ואני אכין גרסה.\n"
         "/new – פוסט חדש\n"
         "\n🎙 אימון הקול:\n"
+        "/practice – פוסטי אימון ברצף (לא מתפרסמים)\n"
         "/ref – להוסיף כיתוב שאהבת\n"
         "/train – לשפוט כיתובים: זה אני או לא\n"
         "/voice – מה המערכת יודעת על הקול שלך\n\n"
@@ -522,6 +557,56 @@ async def voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(text[:4000])  # מגבלה של טלגרם: 4096 תווים להודעה
 
 
+
+# ---------- מצב אימון: פוסט אחרי פוסט ----------
+# כל הרצה עולה בערך $0.03–0.10. הפוסטים לא מתפרסמים: רק ההחלטות נשמרות ונכנסות לזיכרון
+
+def practice_topics(artist_id):
+    path = ARTISTS_DIR / artist_id / "practice_topics.txt"
+    if path.exists():
+        topics = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        if topics:
+            return topics
+    return DEFAULT_PRACTICE_TOPICS
+
+
+def next_practice_topic(context, artist_id):
+    """נושא שעוד לא היה בסבב הזה. כשנגמרים, מתחילים סבב חדש"""
+    topics = practice_topics(artist_id)
+    used = context.user_data.setdefault("practice_used", set())
+    fresh = [t for t in topics if t not in used] or topics
+    if len(fresh) == len(topics):
+        used.clear()
+    topic = random.choice(fresh)
+    used.add(topic)
+    return topic
+
+
+async def run_practice(message, context, chat_id, topic=None):
+    artist_id = current_artist(chat_id)
+    topic = topic or next_practice_topic(context, artist_id)
+    await message.reply_text(
+        f"🎯 פוסט אימון: {topic}\n"
+        "ערוך עד שזה נשמע כמוך. עריכה מלמדת הכי הרבה, ודחייה עם סיבה מלמדת את מה להימנע"
+    )
+    await start_pipeline(message, chat_id, topic)
+
+
+async def practice(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # /practice – נושא מהרשימה. /practice <נושא> – נושא משלך
+    topic = " ".join(context.args).strip() or None
+    await run_practice(update.message, context, update.effective_chat.id, topic)
+
+
+async def on_practice_next(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    if update.effective_chat.id not in ALLOWED_CHAT_IDS:
+        return
+    await query.edit_message_reply_markup(reply_markup=None)
+    await run_practice(query.message, context, update.effective_chat.id)
+
+
 # ---------- שומר (watchdog) ----------
 
 async def watchdog(app: Application):
@@ -600,6 +685,7 @@ def main():
     app.add_handler(CommandHandler("unschedule", unschedule, filters=allowed))
     app.add_handler(CommandHandler("train", train, filters=allowed))
     app.add_handler(CommandHandler("voice", voice, filters=allowed))
+    app.add_handler(CommandHandler("practice", practice, filters=allowed))
     app.add_handler(conversation)
     app.add_handler(CallbackQueryHandler(on_decision, pattern=r"^(approve|edit|reject):"))
     app.add_handler(CallbackQueryHandler(on_confirm, pattern=r"^confirm_(post|note):"))
@@ -607,6 +693,7 @@ def main():
     app.add_handler(CallbackQueryHandler(on_judge, pattern=r"^judge:"))
     app.add_handler(CallbackQueryHandler(on_why, pattern=r"^why:"))
     app.add_handler(CallbackQueryHandler(on_train_next, pattern=r"^train:next$"))
+    app.add_handler(CallbackQueryHandler(on_practice_next, pattern=r"^practice:next$"))
     # /cancel גם מחוץ לשיחה, למשל כשהבוט מחכה לעריכה או לסיבת דחייה
     app.add_handler(CommandHandler("cancel", cancel, filters=allowed))
     app.add_handler(MessageHandler(~allowed, unauthorized))
