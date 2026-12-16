@@ -18,7 +18,7 @@ from telegram.ext import (
     filters,
 )
 
-from core.artists import ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat
+from core.artists import ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, styles_for
 from core.memory import load_memory, training_progress
 from core.references import TAGS, add_reference, load_references, split_bulk, update_reference
 from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs
@@ -384,7 +384,7 @@ async def got_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def got_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    song = context.user_data["topic"] + "\n" + update.message.text.strip()
+    song = context.user_data["topic"] + "\nמה האמן אמר: " + update.message.text.strip()
     await run_new(update, context, song)
     return ConversationHandler.END
 
@@ -566,6 +566,7 @@ async def voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"{done(me >= REF_GOAL)} כיתובי השראה ✅: {me}/{REF_GOAL}  (❌ {not_me} · עוד לא נשפטו {len(refs) - me - not_me})\n"
         f"{done(p['clean_streak'] >= STREAK_GOAL)} רצף אחרון בלי דחייה: {p['clean_streak']}/{STREAK_GOAL}\n"
         f"סיבות דחייה אחרונות:\n{reasons}\n\n"
+        f"🎨 סגנונות: {', '.join(styles_for(artist_id))}\n"
         f"🧠 נכנסות לזיכרון עכשיו: {count} החלטות\n"
         + (f"{memory}" if memory else "עוד אין החלטות בזיכרון. /practice ואשר, ערוך או דחה")
     )
@@ -614,7 +615,7 @@ async def run_practice(message, context, chat_id, topic=None):
 
 async def practice_with_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
     topic = context.user_data.pop("practice_topic")
-    await start_pipeline(update.message, update.effective_chat.id, f"{topic}\n{update.message.text.strip()}")
+    await start_pipeline(update.message, update.effective_chat.id, f"{topic}\nמה האמן אמר: {update.message.text.strip()}")
 
 
 async def on_practice_go(update: Update, context: ContextTypes.DEFAULT_TYPE):
