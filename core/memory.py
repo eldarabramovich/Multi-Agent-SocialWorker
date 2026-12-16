@@ -38,6 +38,38 @@ def _decisions(artist_id, limit_runs=30):
     return [d for d in decisions if d.get("chat_id") is None or d.get("chat_id") in learn_from]
 
 
+def training_progress(artist_id):
+    """כמה פוסטים האמן כבר החליט עליהם, ואיך. לא מוגבל ל-30 כמו הזיכרון: סופרים הכול"""
+    learn_from = set(load_artist(artist_id).get("chat_ids", []))
+    with sqlite3.connect(DB_PATH) as conn:
+        rows = conn.execute(
+            """SELECT human_decision, result_json FROM runs
+               WHERE artist_id = ? AND human_decision IS NOT NULL
+               ORDER BY COALESCE(updated_at, started_at) DESC""",
+            (artist_id,),
+        ).fetchall()
+
+    counts = {"approved": 0, "edited": 0, "rejected": 0}
+    streak, streak_open = 0, True   # כמה פוסטים אחרונים ברצף עברו בלי אף דחייה
+    reasons = []                    # סיבות הדחייה האחרונות, מהחדשה לישנה
+    for final, result in rows:
+        final = json.loads(final)
+        if final.get("excluded") or final.get("decision") not in counts:
+            continue  # /forget, או הרצה שבוטלה (dismissed) בלי החלטה אמיתית
+        if final.get("chat_id") is not None and final.get("chat_id") not in learn_from:
+            continue  # מישהו אחר, לא האמן
+        counts[final["decision"]] += 1
+        history = (json.loads(result) or {}).get("human_history") if result else None
+        rejections = [d for d in (history or [final]) if d.get("decision") == "rejected"]
+        reasons.extend(d["reason"] for d in reversed(rejections) if d.get("reason"))
+        if streak_open:
+            if rejections:
+                streak_open = False
+            else:
+                streak += 1
+    return {"posts": sum(counts.values()), **counts, "clean_streak": streak, "recent_reasons": reasons[:5]}
+
+
 def _short(text):
     return text if len(text) <= MAX_CHARS else text[:MAX_CHARS] + "..."
 
@@ -74,7 +106,11 @@ def load_memory(artist_id):
                 parts.append(f"### האמן אישר בלי שינוי\n{_short(d['text'])}")
 
     if rejected:
-        lines = "\n".join(f"- {d['reason']}" for d in rejected)
+        # גם הטקסט שנדחה, לא רק הסיבה: "שימוש חוזר" לא מובן בלי לראות על מה נאמר
+        lines = "\n".join(
+            f"- {d['reason']}" + (f"\n  (על הגרסה: {d['original'][:150]})" if d.get("original") else "")
+            for d in rejected
+        )
         parts.append(f"## מה האמן דחה ולמה\nהימנע מהדברים האלה:\n{lines}")
 
     return "\n\n".join(parts), len(good) + len(rejected)

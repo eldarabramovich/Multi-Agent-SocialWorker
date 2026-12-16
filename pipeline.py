@@ -101,18 +101,20 @@ def copywriter_node(state: State):
     # 1. כתיבה מחדש לפי הערה של האדם
     if state["human_feedback"]:
         print("[copywriter] rewrite based on human feedback")
+        # הכותב רואה בדיוק את הגרסה שהאמן ראה ודחה, ולא את שלוש הטיוטות
+        rejected_text = state["human_history"][-1].get("original", "")
         feedback = (
-            "האמן עצמו דחה את הגרסה. ההערה שלו חשובה יותר מכל הערה אחרת:\n"
-            + state["human_feedback"]
+            "## הגרסה שהאמן דחה\n" + rejected_text
+            + "\n\n## ההערה שלו (חשובה יותר מכל הערה אחרת)\n" + state["human_feedback"]
         )
         drafts, _ = write_post(
             state["song"],
             run_id=state["run_id"],
             research=state["research"],
-            previous=state["shown_drafts"],
             feedback=feedback,
             memory=state["memory"],
             artist_id=state["artist_id"],
+            rejected_by_human=True,
         )
         return {"drafts": drafts, "human_feedback": None}
 

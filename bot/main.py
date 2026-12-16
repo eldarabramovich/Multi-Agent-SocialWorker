@@ -19,7 +19,7 @@ from telegram.ext import (
 )
 
 from core.artists import ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat
-from core.memory import load_memory
+from core.memory import load_memory, training_progress
 from core.references import TAGS, add_reference, load_references, split_bulk, update_reference
 from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs
 from core.notify import send_alert
@@ -58,6 +58,9 @@ ASK_TOPIC, ASK_DETAILS, ASK_REF = range(3)
 
 # כמה כיתובים מסומנים ✅ צריך לפני שבונים RAG
 REF_GOAL = 20
+# יעדי האימון מ"המיקוד עכשיו" במפת הפיתוח
+PRACTICE_GOAL = 30   # פוסטים שהחלטת עליהם
+STREAK_GOAL = 10     # פוסטים אחרונים ברצף בלי אף דחייה
 
 # נושאים למצב אימון (/practice), אם לאמן אין קובץ practice_topics.txt משלו.
 # בכוונה בלי פרטים אישיים (איפה, עם איזה בס), כדי שהסוכן לא "ידע" דברים לא נכונים.
@@ -553,11 +556,18 @@ async def voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
     me = sum(r["verdict"] == "me" for r in refs)
     not_me = sum(r["verdict"] == "not_me" for r in refs)
     memory, count = await asyncio.to_thread(load_memory, artist_id)
+    p = await asyncio.to_thread(training_progress, artist_id)
+    done = lambda ok: "✅" if ok else "⬜"
+    reasons = "\n".join(f"  · {r[:80]}" for r in p["recent_reasons"]) or "  (אין)"
     text = (
-        f"{warning}🎙 הקול של {artist_id}\n"
-        f"ספריית השראה: {len(refs)} כיתובים · ✅ {me}/{REF_GOAL} · ❌ {not_me}\n"
-        f"החלטות על פוסטים שנכנסות לזיכרון: {count}\n\n"
-        + (f"מה הקופירייטר מקבל היום:\n{memory}" if memory else "עוד אין החלטות בזיכרון. /new ואשר, ערוך או דחה")
+        f"{warning}🎯 התקדמות לפני RAG ({artist_id})\n"
+        f"{done(p['posts'] >= PRACTICE_GOAL)} פוסטים: {p['posts']}/{PRACTICE_GOAL}"
+        f"  (👍 {p['approved']} · ✏️ {p['edited']} · ❌ {p['rejected']})\n"
+        f"{done(me >= REF_GOAL)} כיתובי השראה ✅: {me}/{REF_GOAL}  (❌ {not_me} · עוד לא נשפטו {len(refs) - me - not_me})\n"
+        f"{done(p['clean_streak'] >= STREAK_GOAL)} רצף אחרון בלי דחייה: {p['clean_streak']}/{STREAK_GOAL}\n"
+        f"סיבות דחייה אחרונות:\n{reasons}\n\n"
+        f"🧠 נכנסות לזיכרון עכשיו: {count} החלטות\n"
+        + (f"{memory}" if memory else "עוד אין החלטות בזיכרון. /practice ואשר, ערוך או דחה")
     )
     await update.message.reply_text(text[:4000])  # מגבלה של טלגרם: 4096 תווים להודעה
 

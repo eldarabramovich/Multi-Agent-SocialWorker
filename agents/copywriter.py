@@ -72,7 +72,7 @@ def system_prompt(artist_id):
 """ + FORMAT.replace("{styles}", styles)
 
 
-def build_user_message(song, research=None, previous=None, feedback=None, memory=None):
+def build_user_message(song, research=None, previous=None, feedback=None, memory=None, rejected_by_human=False):
     message = f"כתוב פוסט על:\n{song}"
     if memory:
         # הזיכרון (שלב 5): מה האמן אישר, ערך ודחה לאחרונה
@@ -83,7 +83,16 @@ def build_user_message(song, research=None, previous=None, feedback=None, memory
             "השתמש בהם רק אם הם מתאימים לקול של האמן. הקול חשוב יותר מהטרנד.\n"
             + json.dumps(research, ensure_ascii=False, indent=2)
         )
-    if previous and feedback:
+    if rejected_by_human and feedback:
+        # דחייה של האמן היא לא "שפר בעדינות": הגרסה שנדחתה עברה את המבקר, ובלי זה הכותב
+        # היה מנסח אותה מחדש במילים אחרות (זה בדיוק מה שקרה עם Nightmare)
+        message += (
+            "\n\n" + feedback
+            + "\n\nכתוב שלוש גרסאות חדשות לגמרי: פתיחה אחרת, רעיון אחר ומבנה אחר מהגרסה שנדחתה. "
+            "אל תשמור ממנה משפטים, ביטויים או תמונות, גם לא בניסוח אחר. "
+            "ההערה של האמן היא כלל שחל על כל שלוש הגרסאות."
+        )
+    elif previous and feedback:
         message += (
             "\n\n## הטיוטה הקודמת שלך\n"
             + json.dumps(previous, ensure_ascii=False, indent=2)
@@ -96,7 +105,7 @@ def build_user_message(song, research=None, previous=None, feedback=None, memory
 
 
 def write_post(song, run_id=None, research=None, previous=None, feedback=None, memory=None,
-               artist_id=DEFAULT_ARTIST):
+               artist_id=DEFAULT_ARTIST, rejected_by_human=False):
     if run_id is None:
         run_id = new_run_id()
 
@@ -106,7 +115,7 @@ def write_post(song, run_id=None, research=None, previous=None, feedback=None, m
             model=MODEL,
             max_tokens=MAX_TOKENS,
             system=system_prompt(artist_id),
-            messages=[{"role": "user", "content": build_user_message(song, research, previous, feedback, memory)}],
+            messages=[{"role": "user", "content": build_user_message(song, research, previous, feedback, memory, rejected_by_human)}],
             output_config={"format": {"type": "json_schema", "schema": post_schema(artist_id)}},
         )
     except anthropic.APIError as e:
