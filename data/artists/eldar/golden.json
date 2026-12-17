@@ -1,0 +1,60 @@
+{
+  "cases": [
+    {
+      "song": "קאבר בס ל-Hand of Blood של Bullet for My Valentine\nמה האמן אמר (על השאלה: מה היה הכי מאתגר טכנית לתפוס?): עושה לי חימום דם לנגם את הריף המשוגע הזה !"
+    },
+    {
+      "song": "קאבר בס ל-Arkangel של Thornhill\nמה האמן אמר (על השאלה: מה היה הכי מאתגר טכנית לתפוס?): שיר פצצה תראו איך אני מתפרק עליו"
+    },
+    {
+      "song": "קאבר בס ל-Throne של Bring Me the Horizon\nמה האמן אמר (על השאלה: מה החלק שהבס עושה ואנשים לא שמים לב אליו?): על כס המלוכה אני יושב ואת הריף באסה הזה אני אוכל בלי ציפס"
+    },
+    {
+      "song": "ג'אם פרוג על גרוב במשקל אי-זוגי\nמה האמן אמר (על השאלה: מה היה הכי מאתגר טכנית לתפוס?): אם יש משהוא שלא היתאמנתי עליו זה נגינה במשקלים מוזרים , גם לכם הייתה אותה בעיה ?"
+    },
+    {
+      "song": "קאבר בס ל-Breach של ERRA\nמה האמן אמר (על השאלה: מה הרגע שאתה הכי אוהב בשיר?): להקה אדירה עם שירים שכול שיר הוא עמוד טווח של עולם המאטל , תהנו איתי"
+    },
+    {
+      "song": "קאבר בס ל-Nightmare של Avenged Sevenfold\nמה האמן אמר (על השאלה: מתי שמעת את השיר הזה לראשונה?): שהאלבום יצא הייתי בתיכון , יוםמאחרי כבר נגנתי את זה עם הלהקה שלי \"הביצים השחורות\""
+    },
+    {
+      "song": "קאבר בס ל-Beast and the Harlot של Avenged Sevenfold\nמה האמן אמר (על השאלה: מתי שמעת את השיר הזה לראשונה?): שנת 2008 חדר חזרות ישן , פעם ראשונה שנגנתי את זה עם להקה"
+    },
+    {
+      "song": "ג'אם מטאלקור על ריף מקורי, בכיוון נמוך\nמה האמן אמר (על השאלה: מה היה הכי מאתגר טכנית לתפוס?): סינקופציה וחורים בגרוב , סנכרון יד ימין ובניית הרמנויה"
+    },
+    {
+      "song": "קאבר בס ל-Circle With Me של Spiritbox\nמה האמן אמר (על השאלה: מה החלק שהבס עושה ואנשים לא שמים לב אליו?): ריף משוגע וטכני , עושה אותי שמח כול פעם מחדש לנגן אותו , ריף הבית הוא רק בס אז עשיתי את מה שצריך בשבילכם"
+    },
+    {
+      "song": "קאבר בס ל-As I Am של Dream Theater"
+    },
+    {
+      "song": "קאבר בס ל-Waking the Demon של Bullet for My Valentine"
+    },
+    {
+      "song": "קאבר בס ל-Beast and the Harlot של Avenged Sevenfold"
+    }
+  ],
+  "banned_phrases": [
+    "keep coming back",
+    "for a while",
+    "something new every time",
+    "notice something new",
+    "one of the bands i play",
+    "wanted to try",
+    "drop a comment",
+    "let me know",
+    "follow for more",
+    "turn it up",
+    "asking for a raise",
+    "negotiat"
+  ],
+  "banned_patterns": [
+    "\\b(so|is|was|pretty|really|super) (hard|difficult|tricky)\\b",
+    "\\bcrazy\\b",
+    "\\beasy\\b"
+  ],
+  "no_questions": true
+}
