@@ -18,7 +18,7 @@ from agents.copywriter import write_post
 from core.artists import DEFAULT_ARTIST, load_artist
 from agents.critic import review
 
-MAX_REVISIONS = 2       # סבבי תיקון אוטומטיים לפי המבקר
+MAX_REVISIONS = 2       # סבבי תיקון אוטומטיים לפי המבקר. אמן יכול לקבוע אחרת: "max_revisions" ב-artist.json
 MAX_HUMAN_ROUNDS = 3    # כמה פעמים האדם יכול לדחות ולבקש גרסה חדשה
 CHECKPOINT_DB = "data/checkpoints.db"
 
@@ -203,6 +203,10 @@ def human_node(state: State):
         **answer,
         "style": style,
         "original": text,
+        # הציון שהמבקר נתן לגרסה שהאדם ראה: בלי זה אי אפשר לכייל את המבקר מול האדם
+        "critic_average": average,
+        # מה המבקר עצמו חשב, גם כשהגרף לא פעל לפיו (max_revisions = 0). בשביל הכיול
+        "critic_approved": critique["approved"] if critique else None,
         "decided_at": datetime.now().isoformat(timespec="seconds"),
     }
     if decision["decision"] == "approved":
@@ -223,6 +227,10 @@ def human_node(state: State):
 
 # ---------- ההחלטות: קוד, לא AI ----------
 
+def max_revisions(artist_id):
+    return load_artist(artist_id).get("max_revisions", MAX_REVISIONS)
+
+
 def route_after_critic(state: State):
     # אחרי שהאדם דחה, הוא זה שמחליט על הגרסה החדשה. בלי לולאה אוטומטית של המבקר
     if state["human_rounds"] > 0:
@@ -232,9 +240,14 @@ def route_after_critic(state: State):
         return "give_up"
     if critique["approved"]:
         return "human"
+    limit = max_revisions(state["artist_id"])
+    if limit == 0:
+        # אמן בלי סבבי שכתוב: המבקר בוחר את הגרסה הטובה ושומר על הכללים, אבל לא מחזיר לכתיבה.
+        # אצל eldar הכיול הראה שהסימונים של המבקר לא מנבאים את ההחלטה שלו (scripts/calibrate_critic.py)
+        return "human"
     if is_plateau(state["best_scores"]):
         return "give_up"
-    if state["revisions"] < MAX_REVISIONS:
+    if state["revisions"] < limit:
         return "revise"
     return "give_up"
 
