@@ -62,6 +62,18 @@ REF_GOAL = 20
 PRACTICE_GOAL = 30   # פוסטים שהחלטת עליהם
 STREAK_GOAL = 10     # פוסטים אחרונים ברצף בלי אף דחייה
 
+# שאלה מתחלפת לפני כל פוסט אימון. כל אחת מזמינה עובדה ספציפית שרק לאמן יש,
+# במקום תחושה כללית ("ריף עוצמתי"). עובדה ספציפית = פוסט מעניין בלי גימיקים
+PRACTICE_QUESTIONS = [
+    "מה שינית מהמקור?",
+    "באיזה כיוון ועם איזה סאונד ניגנת?",
+    "מה החלק שהבס עושה ואנשים לא שמים לב אליו?",
+    "מתי שמעת את השיר הזה לראשונה?",
+    "מה הרגע שאתה הכי אוהב בשיר?",
+    "איזה חלק מהשיר יש בסרטון?",
+    "מה היה הכי מאתגר טכנית לתפוס?",
+]
+
 # נושאים למצב אימון (/practice), אם לאמן אין קובץ practice_topics.txt משלו.
 # בכוונה בלי פרטים אישיים (איפה, עם איזה בס), כדי שהסוכן לא "ידע" דברים לא נכונים.
 # נושאים אמיתיים שלך (סרטונים שהעלית או מתכנן) מלמדים יותר: שים אותם בקובץ, שורה לכל נושא
@@ -563,7 +575,7 @@ async def voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"{warning}🎯 התקדמות לפני RAG ({artist_id})\n"
         f"{done(p['posts'] >= PRACTICE_GOAL)} פוסטים: {p['posts']}/{PRACTICE_GOAL}"
         f"  (👍 {p['approved']} · ✏️ {p['edited']} · ❌ {p['rejected']})\n"
-        f"{done(me >= REF_GOAL)} כיתובי השראה ✅: {me}/{REF_GOAL}  (❌ {not_me} · עוד לא נשפטו {len(refs) - me - not_me})\n"
+        f"📚 כיתובי השראה (לא חובה): ✅ {me} · ❌ {not_me} · עוד לא נשפטו {len(refs) - me - not_me}\n"
         f"{done(p['clean_streak'] >= STREAK_GOAL)} רצף אחרון בלי דחייה: {p['clean_streak']}/{STREAK_GOAL}\n"
         f"סיבות דחייה אחרונות:\n{reasons}\n\n"
         f"🎨 סגנונות: {', '.join(styles_for(artist_id))}\n"
@@ -603,9 +615,13 @@ async def run_practice(message, context, chat_id, topic=None):
     artist_id = current_artist(chat_id)
     topic = topic or next_practice_topic(context, artist_id)
     context.user_data["practice_topic"] = topic
+    # לא אותה שאלה פעמיים ברצף
+    last = context.user_data.get("practice_question")
+    question = random.choice([q for q in PRACTICE_QUESTIONS if q != last])
+    context.user_data["practice_question"] = question
     await message.reply_text(
         f"🎯 פוסט אימון: {topic}\n\n"
-        "משפט אחד ממך: למה השיר הזה, או מה מעניין בקו הבס?",
+        f"משפט אחד ממך: {question}",
         reply_markup=InlineKeyboardMarkup([[
             InlineKeyboardButton("⏭ בלי פרטים", callback_data="practice:go"),
             InlineKeyboardButton("🔀 שיר אחר", callback_data="practice:next"),
@@ -615,7 +631,11 @@ async def run_practice(message, context, chat_id, topic=None):
 
 async def practice_with_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
     topic = context.user_data.pop("practice_topic")
-    await start_pipeline(update.message, update.effective_chat.id, f"{topic}\nמה האמן אמר: {update.message.text.strip()}")
+    question = context.user_data.get("practice_question")
+    # השאלה נכנסת יחד עם התשובה: "Drop C" לבד לא אומר כלום, "על השאלה: באיזה כיוון ניגנת?" כן
+    asked = f" (על השאלה: {question})" if question else ""
+    await start_pipeline(update.message, update.effective_chat.id,
+                         f"{topic}\nמה האמן אמר{asked}: {update.message.text.strip()}")
 
 
 async def on_practice_go(update: Update, context: ContextTypes.DEFAULT_TYPE):
