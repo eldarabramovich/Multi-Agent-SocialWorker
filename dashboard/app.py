@@ -94,7 +94,7 @@ row, result = q.run_details(runs, run_id)
 # עמודה עם None הופכת ב-pandas למספר עשרוני (1.0), אז ממירים חזרה למספר שלם
 revisions = "-" if pd.isna(row["revisions"]) else int(row["revisions"])
 st.markdown(f"**Status:** {row['status']}  ·  **Revisions:** {revisions}")
-if row["flag_reason"]:
+if isinstance(row["flag_reason"], str):  # NaN בהרצות בלי סימון
     st.warning(row["flag_reason"])
 rtl(row["song"])
 

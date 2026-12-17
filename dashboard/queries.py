@@ -92,5 +92,7 @@ def failures(calls):
 
 def run_details(runs, run_id):
     row = runs[runs["run_id"] == run_id].iloc[0]
-    result = json.loads(row["result_json"]) if row["result_json"] else None
+    # הרצה שנכשלה לפני הסוף (למשל ArtistError) נשמרת בלי result_json.
+    # pandas הופך את ה-NULL ל-NaN, ו-NaN הוא float "אמיתי": אותה מלכודת כמו בשלב 3.5
+    result = json.loads(row["result_json"]) if isinstance(row["result_json"], str) else None
     return row, result
