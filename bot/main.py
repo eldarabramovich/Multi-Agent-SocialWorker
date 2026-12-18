@@ -214,7 +214,15 @@ async def on_decision(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "אם אתה רוצה שאני אתקן לפי הערה, עדיף ❌ ולכתוב מה לשנות"
         )
     else:
-        await query.message.reply_text("מה לא עבד? משפט אחד מספיק, אני אכתוב גרסה חדשה לפי זה 🙏")
+        question = await asyncio.to_thread(pending_question, run_id)
+        if question and question.get("text", "").strip().endswith(", bass cover."):
+            # שורת קרדיט: אין מה "לתקן", חסר פרט. מבקשים אותו, והתשובה הופכת ללב הפוסט
+            await query.message.reply_text(
+                "על השיר הזה לא היה פרט ממך, אז יצאה רק שורת קרדיט.\n"
+                "מה היית אומר עליו? משפט אחד במילים שלך, ואני אכתוב את הפוסט סביבו 🎸"
+            )
+        else:
+            await query.message.reply_text("מה לא עבד? משפט אחד מספיק, אני אכתוב גרסה חדשה לפי זה 🙏")
 
 
 def looks_like_a_note(original, edited):

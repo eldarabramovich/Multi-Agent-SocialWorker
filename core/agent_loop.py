@@ -13,7 +13,8 @@ MAX_ROUNDS = 5
 
 
 def run_agent(artist_id, agent_name, model, system, user_message, tools, tool_functions,
-              max_tokens=1500, run_id=None):
+              max_tokens=1500, run_id=None, collect=None):
+    # collect: רשימה אופציונלית שמקבלת את התוכן של כל סבב, כולל תוצאות חיפוש מסבבים קודמים (pause_turn)
     if run_id is None:
         run_id = new_run_id()
     print(f"run_id: {run_id}")
@@ -43,6 +44,8 @@ def run_agent(artist_id, agent_name, model, system, user_message, tools, tool_fu
             print("  WARNING: response was cut off. Consider raising max_tokens")
 
         messages.append({"role": "assistant", "content": response.content})
+        if collect is not None:
+            collect.extend(response.content)
 
         for block in response.content:
             if block.type == "server_tool_use":

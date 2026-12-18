@@ -15,6 +15,7 @@ from core.notify import send_alert
 from core.utils import output_path
 from agents.researcher import get_research
 from agents.copywriter import write_post, write_post_checked
+from core.rules import DETAIL_MARK, credit_line
 from core.artists import DEFAULT_ARTIST, load_artist
 from agents.critic import review
 
@@ -107,8 +108,13 @@ def copywriter_node(state: State):
             "## הגרסה שהאמן דחה\n" + rejected_text
             + "\n\n## ההערה שלו (חשובה יותר מכל הערה אחרת)\n" + state["human_feedback"]
         )
+        song = state["song"]
+        if credit_line(song):
+            # נושא בלי פרט יוצא שורת קרדיט, אז דחייה רגילה הייתה מחזירה את אותה שורה שוב ושוב.
+            # כאן ההערה של האמן היא הפרט: הבוט ביקש ממנו משפט על השיר, והפוסט נבנה סביבו
+            song = f"{song}\n{DETAIL_MARK} (בדחייה): {state['human_feedback']}"
         drafts, _ = write_post_checked(
-            state["song"],
+            song,
             run_id=state["run_id"],
             research=state["research"],
             feedback=feedback,
@@ -116,7 +122,8 @@ def copywriter_node(state: State):
             artist_id=state["artist_id"],
             rejected_by_human=True,
         )
-        return {"drafts": drafts, "human_feedback": None}
+        # הנושא נשמר עם הפרט, כדי שגם סבב דחייה נוסף ייכתב סביבו
+        return {"drafts": drafts, "human_feedback": None, "song": song}
 
     # 2. טיוטה ראשונה
     if state["critique"] is None:

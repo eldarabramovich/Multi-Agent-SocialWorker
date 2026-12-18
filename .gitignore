@@ -225,3 +225,7 @@ data/*.csv
 data/research_cache/
 outputs/
 data/media/
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/song_cache/

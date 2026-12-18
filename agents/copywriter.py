@@ -161,7 +161,7 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     """write_post + אכיפה בקוד. משתמשים בזה בפרודקשן ובסט הבדיקות, כדי ששניהם יבדקו אותו דבר.
     1. נושא בלי פרט מהאמן: שורת קרדיט שנבנית בקוד, בלי טקסט מהמודל
     2. גרסה שהפרה כלל: סבב תיקון אחד בלבד, עם ההפרה המדויקת. מה שנשאר אחריו מודפס ללוג"""
-    from core.rules import credit_line, has_detail, load_rules, ready_post, violations, violations_feedback
+    from core.rules import artist_words, credit_line, has_detail, load_rules, ready_post, violations, violations_feedback
 
     drafts, cost = write_post(song, artist_id=artist_id, **kwargs)
     if drafts is None:
@@ -172,6 +172,13 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     if ready:
         for v in drafts["versions"]:
             v["text"] = ready
+        return drafts, cost
+
+    # הפרט של האמן כבר באנגלית: המילים שלו נכנסות כמו שהן, בלי תוספות של הסוכן
+    own = artist_words(song)
+    if own:
+        for v in drafts["versions"]:
+            v["text"] = own
         return drafts, cost
 
     credit = credit_line(song)

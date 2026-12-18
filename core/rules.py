@@ -38,7 +38,33 @@ def ready_post(song):
     """האמן כתב את הפוסט בעצמו: משתמשים בו כמו שהוא. הסוכן לא משכתב, רק בוחר האשטאגים"""
     if READY_MARK not in song:
         return None
-    return song.split(READY_MARK, 1)[1].strip()
+    text = song.split(READY_MARK, 1)[1].strip()
+    # שורות שהן רק האשטאגים יורדות מהטקסט: ההאשטאגים הולכים לשדה שלהם, אחרת הם יופיעו פעמיים
+    lines = [l for l in text.splitlines() if not (l.split() and all(w.startswith("#") for w in l.split()))]
+    return "\n".join(lines).strip()
+
+
+def artist_words(song):
+    """הפרט של האמן נכתב כבר באנגלית (שפת הפוסטים): המילים שלו הן הפוסט, אחרי שורת קרדיט.
+    הסוכן לא מוסיף לזה כלום. ראינו 3 פעמים ביום אחד שכל תוספת שלו היא זנב גנרי
+    ("is what makes it fun to play", "Playing the low end is a blast", "all of it sitting on the low end").
+    פרט בעברית עדיין עובר לסוכן, כי צריך לכתוב אותו באנגלית"""
+    if DETAIL_MARK not in song:
+        return None
+    words = song.split(DETAIL_MARK, 1)[1]
+    # "מה האמן אמר (על השאלה: ...): הפרט" -> הפרט. מפצלים על ": " האחרון של התווית
+    words = words.split("): ", 1)[1] if words.lstrip().startswith("(") and "): " in words else words.lstrip(": ")
+    words = words.strip()
+    latin = sum(c.isascii() and c.isalpha() for c in words)
+    hebrew = sum("\u0590" <= c <= "\u05ff" for c in words)
+    if not words or latin <= hebrew:
+        return None
+    words = words[0].upper() + words[1:]
+    if words[-1] not in ".!?":
+        words += "."
+    first_line = song.strip().splitlines()[0]
+    credit = credit_line(first_line)
+    return f"{credit}\n{words}" if credit else words
 
 
 def looks_like_caption(text):

@@ -32,7 +32,9 @@
       "\\b(follow|subscribe)\\b",
       "\\b(so|is|was|pretty|really|super) (hard|difficult|tricky)\\b",
       "\\beasy\\b",
-      "what do you think|thoughts\\?|how does it sound|what('s| is) your favou?rite"
+      "what do you think|thoughts\\?|how does it sound|what('s| is) your favou?rite",
+      "\\b(the|this|in this|my) video\\b|\\bvideo shows\\b|\\byou can (see|hear)\\b",
+      "\\b(fun|a joy|a blast|satisfying) to play\\b|\\b(is|was) (a blast|a joy|so fun)\\b|\\bis what makes (it|this)\\b|\\bwhat makes (it|this) (so )?(special|fun|great)\\b"
     ],
     "no_questions": false
   }
