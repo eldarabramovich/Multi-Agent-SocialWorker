@@ -1,0 +1,97 @@
+"""טסטים ל-core/rules.py: הכללים שהקוד אוכף, בלי מודל ובלי רשת.
+
+כל טסט כאן הוא unit test: בודק פונקציה אחת, עם קלט קבוע, ומשווה לתוצאה צפויה.
+אין בהם קריאה ל-API, ולכן הם רצים בשבריר שנייה ועולים 0 שקלים.
+
+הרצה:  python -m pytest tests -v
+"""
+import pytest
+
+from core.rules import (
+    DETAIL_MARK, FACT_MARK, READY_MARK,
+    artist_words, check_text, credit_line, has_detail, ready_post,
+)
+
+BARE = "קאבר בס ל-Pull Me Under של Dream Theater"
+
+
+# ---------- credit_line: נושא בלי פרט -> שורת קרדיט ----------
+
+def test_credit_line_for_bare_topic():
+    # Arrange (הכנה) -> Act (פעולה) -> Assert (בדיקה). המבנה של כמעט כל טסט
+    topic = BARE
+    result = credit_line(topic)
+    assert result == "Pull Me Under by Dream Theater, bass cover."
+
+
+def test_no_credit_line_when_artist_gave_a_detail():
+    # הבאג מהיום: אחרי דחייה, הפרט של האמן נוסף לנושא. שורת הקרדיט אסור שתדרוס אותו
+    topic = f"{BARE}\n{DETAIL_MARK} (בדחייה): הפתיחה של הבס"
+    assert credit_line(topic) is None
+
+
+def test_no_credit_line_for_a_topic_that_is_not_a_cover():
+    assert credit_line("ג'אם על גרוב בדרופ C") is None
+
+
+# ---------- artist_words: פרט באנגלית נכנס מילה במילה ----------
+
+def test_english_detail_goes_in_word_for_word():
+    topic = f"{BARE}\n{DETAIL_MARK} (בדחייה): Progressive structures, powerful riffs, and unexpected turns."
+    assert artist_words(topic) == (
+        "Pull Me Under by Dream Theater, bass cover.\n"
+        "Progressive structures, powerful riffs, and unexpected turns."
+    )
+
+
+def test_hebrew_detail_goes_to_the_copywriter():
+    # פרט בעברית צריך תרגום לאנגלית, אז הוא לא נכנס כמו שהוא
+    topic = f"{BARE}\n{DETAIL_MARK}: עוצמתי שמשלב בין כובד למלודיה"
+    assert artist_words(topic) is None
+
+
+def test_researched_fact_is_not_treated_as_the_artists_words():
+    # עובדה מהמחקר היא לא המילים של האמן: הכותב בונה סביבה, לא מדביק אותה
+    topic = f"{BARE}\n{FACT_MARK} The song stops abruptly at 8:11."
+    assert artist_words(topic) is None
+    assert has_detail(topic) is True
+    assert credit_line(topic) is None
+
+
+# ---------- ready_post: פוסט שהאמן כתב בעצמו ----------
+
+def test_ready_post_drops_hashtag_only_lines():
+    topic = f"x\n{READY_MARK} A balance of rhythm and melody.\n\n#TesseracT #EXILE"
+    assert ready_post(topic) == "A balance of rhythm and melody."
+
+
+# ---------- check_text: הדפוסים האסורים ----------
+
+RULES = {
+    "banned_phrases": ["something special about"],
+    "banned_patterns": [
+        r"\bcomments?\b|\bcomment below\b",
+        r"\b(the|this|in this|my) video\b|\bvideo shows\b",
+        r"\b(is|was) (a blast|a joy|so fun)\b",
+    ],
+    "no_questions": False,
+}
+
+
+# parametrize: אותו טסט על כמה קלטים. כל שורה היא טסט נפרד בדוח
+@pytest.mark.parametrize("text, expected", [
+    ("Tell me in the comments.", "pattern:comments"),
+    ("The video shows a balance of rhythm.", "pattern:the video"),
+    ("Playing the low end is a blast.", "pattern:is a blast"),
+    ("There's something special about this one.", "phrase:something special about"),
+])
+def test_banned_text_is_caught(text, expected):
+    assert expected in check_text(text, [], RULES, detail=True)
+
+
+@pytest.mark.parametrize("text", [
+    "That verse groove is a crazy riff.",
+    "EXILE by TesseracT. Drop A, five strings.",
+])
+def test_clean_text_passes(text):
+    assert check_text(text, [], RULES, detail=True) == []
