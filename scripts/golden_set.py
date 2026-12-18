@@ -63,7 +63,7 @@ def check_version(text, hashtags, rules, has_detail, rejected):
     return problems
 
 
-def run(artist_id):
+def run(artist_id, mode=None):
     from agents.copywriter import write_post_checked
     from core.memory import load_memory
 
@@ -71,7 +71,10 @@ def run(artist_id):
     # הכללים מ-artist.json, כמו בפרודקשן. golden.json ישן שעוד מחזיק כללים: הם נוספים
     rules = {**{k: data[k] for k in ("banned_phrases", "banned_patterns", "no_questions") if k in data},
              **load_rules(artist_id)}
-    memory, _ = load_memory(artist_id)  # כמו בפרודקשן: הקופירייטר מקבל את הזיכרון
+    # recent / relevant (RAG). ברירת המחדל: מה שכתוב ב-artist.json, כמו בפרודקשן
+    from core.memory import memory_mode
+    mode = mode or memory_mode(artist_id)
+    print(f"memory mode: {mode}")
     rejected = rejected_texts(artist_id)
     expected_styles = sorted(styles_for(artist_id))
 
@@ -83,12 +86,19 @@ def run(artist_id):
         print(f"[{i}/{len(data['cases'])}] {song.splitlines()[0][:60]}")
         try:
             # אותה פונקציה כמו בפרודקשן: כולל שורת הקרדיט וסבב התיקון של הכללים
+            # כמו בפרודקשן: זיכרון לכל נושא בנפרד, כי ב-relevant הוא תלוי בשיר
+            memory, _ = load_memory(artist_id, song=song, mode=mode)
             drafts, cost = write_post_checked(song, memory=memory, artist_id=artist_id)
         except Exception as e:
             rows.append({"case": i, "style": "-", "passed": False, "problems": f"error:{type(e).__name__}", "text": ""})
             broken["error"] += 1
             continue
         total_cost += cost or 0
+        if drafts is None:
+            # גם אחרי ניסיון חוזר לא היו 3 גרסאות: נספר ככישלון, לא מפיל את כל ההרצה
+            rows.append({"case": i, "style": "-", "passed": False, "problems": "error:invalid_answer", "text": ""})
+            broken["error"] += 1
+            continue
         styles = sorted(v["style"] for v in drafts["versions"])
         if styles != expected_styles:
             broken["wrong_styles"] += 1
@@ -103,7 +113,9 @@ def run(artist_id):
 
     versions = [r for r in rows if r["style"] != "-"]
     passed = sum(r["passed"] for r in versions)
-    print(f"\nPassed: {passed}/{len(versions)} versions ({100 * passed / max(len(versions), 1):.0f}%)"
+    # נושא שנכשל לגמרי = 3 גרסאות שנכשלו. אחרת הוא נעלם מהמכנה והאחוז עולה בלי סיבה
+    total = len(versions) + 3 * sum(r["style"] == "-" for r in rows)
+    print(f"\nPassed: {passed}/{total} versions ({100 * passed / max(total, 1):.0f}%)"
           f"  ·  cost ${total_cost:.3f}")
     if broken:
         print("Broken rules:")
@@ -124,6 +136,9 @@ def run(artist_id):
 
 if __name__ == "__main__":
     if len(sys.argv) < 3 or sys.argv[1] not in ("build", "run"):
-        print("Usage: python -m scripts.golden_set build|run <artist_id>")
+        print("Usage: python -m scripts.golden_set build|run <artist_id> [recent|relevant]")
         sys.exit(1)
-    {"build": build, "run": run}[sys.argv[1]](sys.argv[2])
+    if sys.argv[1] == "run":
+        run(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+    else:
+        build(sys.argv[2])

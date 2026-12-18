@@ -166,6 +166,11 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
 
     drafts, cost = write_post(song, artist_id=artist_id, **kwargs)
     if drafts is None:
+        # קורה לפעמים: המודל מחזיר רק חלק מהגרסאות. ניסיון חוזר אחד לפני שמוותרים
+        print("[copywriter] invalid answer -> one retry")
+        drafts, retry_cost = write_post(song, artist_id=artist_id, **kwargs)
+        cost = (cost or 0) + (retry_cost or 0)
+    if drafts is None:
         return drafts, cost
 
     # האמן כתב פוסט שלם: זה הטקסט, בכל שלוש הגרסאות. הכללים לא נבדקים, כי זה הקול שלו

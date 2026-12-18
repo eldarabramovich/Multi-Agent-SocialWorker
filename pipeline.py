@@ -87,7 +87,7 @@ def is_plateau(scores):
 def memory_node(state: State):
     # נטען פעם אחת בתחילת ההרצה ונשמר ב-State (וגם ב-checkpoint):
     # ככה אפשר לראות בדיוק איזה זיכרון כל הרצה קיבלה
-    memory, size = load_memory(state["artist_id"])
+    memory, size = load_memory(state["artist_id"], song=state["song"])
     print(f"[memory] {size} human decisions loaded")
     return {"memory": memory, "memory_size": size}
 
