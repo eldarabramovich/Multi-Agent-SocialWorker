@@ -11,6 +11,7 @@ import re
 from core.artists import load_artist
 
 DETAIL_MARK = "מה האמן אמר"
+READY_MARK = "פוסט מוכן מהאמן:"
 MAX_HASHTAGS = 5
 # נושא אימון "חשוף", בלי פרט מהאמן: "קאבר בס ל-Nightmare של Avenged Sevenfold"
 BARE_COVER = re.compile(r"^קאבר בס ל-?\s*(?P<song>.+?)\s+של\s+(?P<artist>.+?)\s*$")
@@ -31,6 +32,21 @@ def credit_line(song):
     if not match:
         return None
     return f"{match['song']} by {match['artist']}, bass cover."
+
+
+def ready_post(song):
+    """האמן כתב את הפוסט בעצמו: משתמשים בו כמו שהוא. הסוכן לא משכתב, רק בוחר האשטאגים"""
+    if READY_MARK not in song:
+        return None
+    return song.split(READY_MARK, 1)[1].strip()
+
+
+def looks_like_caption(text):
+    """תשובה שנראית כמו פוסט שלם ולא כמו פרט: באנגלית (שפת הפוסטים) ולפחות 6 מילים.
+    זה רק ניחוש, ולכן הבוט שואל לפני שהוא מחליט (עיקרון 4: שואלים, לא מנחשים)"""
+    latin = sum(c.isascii() and c.isalpha() for c in text)
+    hebrew = sum("\u0590" <= c <= "\u05ff" for c in text)
+    return latin > hebrew and len(text.split()) >= 6
 
 
 def check_text(text, hashtags, rules, detail):
