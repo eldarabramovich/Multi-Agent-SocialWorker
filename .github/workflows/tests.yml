@@ -1,0 +1,33 @@
+# CI: בכל push ובכל pull request, GitHub מריץ את הטסטים על מחשב נקי.
+# ליד כל קומיט יופיע ✅ או ❌, וב-README אפשר להציג תג (badge) עם המצב.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest          # מחשב לינוקס נקי, חדש בכל הרצה
+    timeout-minutes: 10             # אם משהו נתקע, לא מחכים לנצח
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"    # אותה גרסה כמו אצלך במחשב
+          cache: pip                # שומר את החבילות בין הרצות: מהיר יותר
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest
+
+      - name: Run tests
+        env:
+          # מפתח מזויף בכוונה. הטסטים לא קוראים ל-API (יש mock), אבל core/agent_loop
+          # יוצר client של Anthropic כבר ב-import, ובלי מפתח הוא עלול ליפול לפני הטסט הראשון.
+          # המפתח האמיתי לא נכנס לכאן אף פעם: לא ב-YAML ולא ב-Secrets
+          ANTHROPIC_API_KEY: test-key-not-real
+        run: python -m pytest -v
