@@ -9,6 +9,7 @@
 הרצה:  python -m scripts.distill_rejections eldar
 עלות: קריאה אחת ל-Haiku, פחות מסנט.
 """
+import json
 import sys
 import time
 from datetime import datetime
@@ -34,9 +35,31 @@ SYSTEM = f"""אתה עוזר לאמן לנסח כללי כתיבה מתוך הד
 4. עד {MAX_RULES} כללים, מהנפוץ לנדיר. דחייה בודדת שלא חוזרת: אל תהפוך אותה לכלל.
 5. אל תמציא כללים שלא מופיעים בדחיות.
 
-פורמט, Markdown בלבד:
-- **הכלל** (N דחיות). למשל: "ציטוט קצר מהטקסט שנדחה"
+חשוב קצר. התשובה היא הרשימה, לא הניתוח.
 """
+
+# כמו אצל הכותב והמבקר: ה-API אוכף את המבנה. ככה המודל עונה ישר ברשימה,
+# ולא מבזבז את כל הטוקנים על חשיבה חופשית (ההרצות הראשונות נגמרו בלי תשובה)
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "rules": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "rule": {"type": "string"},
+                    "count": {"type": "integer"},
+                    "example": {"type": "string"},
+                },
+                "required": ["rule", "count", "example"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["rules"],
+    "additionalProperties": False,
+}
 
 
 def collect(artist_id):
@@ -60,11 +83,25 @@ def main():
     client = anthropic.Anthropic(max_retries=3, timeout=60)
     start = time.time()
     response = client.messages.create(
-        model=MODEL, max_tokens=1500, system=SYSTEM,
+        model=MODEL, max_tokens=8000, system=SYSTEM,
         messages=[{"role": "user", "content": f"הדחיות של האמן ({len(rejected)}):\n{text}"}],
+        output_config={"format": {"type": "json_schema", "schema": SCHEMA}},
     )
     cost, _ = log_call(artist_id, "distill", MODEL, response, int((time.time() - start) * 1000), True, new_run_id())
-    rules = "".join(b.text for b in response.content if b.type == "text").strip()
+    raw = "".join(b.text for b in response.content if b.type == "text").strip()
+    try:
+        items = json.loads(raw)["rules"][:MAX_RULES]
+    except (json.JSONDecodeError, KeyError):
+        items = []
+    # הסדר והפורמט נקבעים בקוד: מהנפוץ לנדיר
+    items.sort(key=lambda r: -r["count"])
+    rules = "\n".join(f'- **{r["rule"]}** ({r["count"]} דחיות). למשל: "{r["example"]}"' for r in items)
+    if not rules:
+        # ההרצה הראשונה החזירה קובץ ריק: כל הטוקנים הלכו על חשיבה (thinking) ולא נשאר לתשובה.
+        # לא שומרים קובץ ריק בשקט: מסבירים מה קרה
+        kinds = [b.type for b in response.content]
+        print(f"No rules in the answer (stop_reason={response.stop_reason}, blocks={kinds}, cost ${cost:.4f})")
+        return
 
     out = output_path(f"distilled_rules_{artist_id}_{datetime.now():%Y%m%d-%H%M}.md")
     out.write_text(
