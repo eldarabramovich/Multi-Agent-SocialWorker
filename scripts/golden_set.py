@@ -16,7 +16,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from core.artists import ARTISTS_DIR, styles_for
-from core.rules import DETAIL_MARK, check_text, credit_line, load_rules
+from core.rules import DETAIL_MARK, FACT_MARK, check_text, credit_line, has_detail as detail_in, load_rules
 from core.logger import DB_PATH
 from core.utils import output_path
 
@@ -45,6 +45,27 @@ def build(artist_id):
     print("Read it once and remove cases that don't make sense. The rules live in artist.json under \"rules\".")
 
 
+def add_facts(artist_id, count=3):
+    """מוסיף לסט נושאים עם עובדה מהמחקר, מתוך פוסטי אימון אמיתיים שהאמן כבר עשה.
+    בלי זה הסט מודד רק את מסלול "פרט מהאמן", ולא את המסלול שבו האמן רק לוחץ על עובדה"""
+    path = golden_path(artist_id)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    existing = {c["song"] for c in data["cases"]}
+    with sqlite3.connect(DB_PATH) as conn:
+        songs = [row[0] for row in conn.execute(
+            "SELECT song FROM runs WHERE artist_id = ? AND song LIKE ? ORDER BY started_at DESC",
+            (artist_id, f"%{FACT_MARK}%"))]
+    new = [s for s in dict.fromkeys(songs) if s not in existing][:count]
+    if not new:
+        print(f"No new researched-fact topics found. Do a /practice with 🔎 first.")
+        return
+    data["cases"].extend({"song": s} for s in new)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Added {len(new)} researched-fact cases. The set now has {len(data['cases'])} cases:")
+    for s in new:
+        print(f"  {s.splitlines()[0]}")
+
+
 # ---------- run: הקופירייטר על כל הסט, ובדיקת הכללים בקוד ----------
 
 def rejected_texts(artist_id):
@@ -63,7 +84,7 @@ def check_version(text, hashtags, rules, has_detail, rejected):
     return problems
 
 
-def run(artist_id, mode=None):
+def run(artist_id, mode=None, model=None):
     from agents.copywriter import write_post_checked
     from core.memory import load_memory
 
@@ -74,26 +95,29 @@ def run(artist_id, mode=None):
     # recent / relevant (RAG). ברירת המחדל: מה שכתוב ב-artist.json, כמו בפרודקשן
     from core.memory import memory_mode
     mode = mode or memory_mode(artist_id)
-    print(f"memory mode: {mode}")
+    print(f"memory mode: {mode}" + (f" · model: {model}" if model else ""))
     rejected = rejected_texts(artist_id)
     expected_styles = sorted(styles_for(artist_id))
 
     rows, broken = [], Counter()
     total_cost = 0.0
+    fix_rounds = 0
     for i, case in enumerate(data["cases"], 1):
         song = case["song"]
-        has_detail = DETAIL_MARK in song
+        has_detail = detail_in(song)  # פרט מהאמן או עובדה שהוא בחר מהמחקר
         print(f"[{i}/{len(data['cases'])}] {song.splitlines()[0][:60]}")
         try:
             # אותה פונקציה כמו בפרודקשן: כולל שורת הקרדיט וסבב התיקון של הכללים
             # כמו בפרודקשן: זיכרון לכל נושא בנפרד, כי ב-relevant הוא תלוי בשיר
             memory, _ = load_memory(artist_id, song=song, mode=mode)
-            drafts, cost = write_post_checked(song, memory=memory, artist_id=artist_id)
+            drafts, cost = write_post_checked(song, memory=memory, artist_id=artist_id, model=model)
         except Exception as e:
             rows.append({"case": i, "style": "-", "passed": False, "problems": f"error:{type(e).__name__}", "text": ""})
             broken["error"] += 1
             continue
         total_cost += cost or 0
+        if drafts is not None and drafts.get("rule_fix_round"):
+            fix_rounds += 1
         if drafts is None:
             # גם אחרי ניסיון חוזר לא היו 3 גרסאות: נספר ככישלון, לא מפיל את כל ההרצה
             rows.append({"case": i, "style": "-", "passed": False, "problems": "error:invalid_answer", "text": ""})
@@ -117,6 +141,8 @@ def run(artist_id, mode=None):
     total = len(versions) + 3 * sum(r["style"] == "-" for r in rows)
     print(f"\nPassed: {passed}/{total} versions ({100 * passed / max(total, 1):.0f}%)"
           f"  ·  cost ${total_cost:.3f}")
+    # המדד שבאמת זז בין הרצות: כמה טיוטות ראשונות הפרו כלל והיו צריכות סבב תיקון
+    print(f"First drafts that needed a rule fix: {fix_rounds}/{len(data['cases'])}")
     if broken:
         print("Broken rules:")
         for rule, n in broken.most_common():
@@ -135,10 +161,19 @@ def run(artist_id, mode=None):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 3 or sys.argv[1] not in ("build", "run"):
-        print("Usage: python -m scripts.golden_set build|run <artist_id> [recent|relevant]")
+    # python -m scripts.golden_set run eldar [recent|relevant] [--model claude-sonnet-5-5]
+    args = sys.argv[1:]
+    model = None
+    if "--model" in args:
+        i = args.index("--model")
+        model = args[i + 1]
+        del args[i:i + 2]
+    if len(args) < 2 or args[0] not in ("build", "run", "add-facts"):
+        print("Usage: python -m scripts.golden_set build|run|add-facts <artist_id> [recent|relevant] [--model <name>]")
         sys.exit(1)
-    if sys.argv[1] == "run":
-        run(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+    if args[0] == "run":
+        run(args[1], args[2] if len(args) > 2 else None, model)
+    elif args[0] == "add-facts":
+        add_facts(args[1])
     else:
-        build(sys.argv[2])
+        build(args[1])

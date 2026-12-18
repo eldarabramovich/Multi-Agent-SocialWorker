@@ -107,14 +107,16 @@ def build_user_message(song, research=None, previous=None, feedback=None, memory
 
 
 def write_post(song, run_id=None, research=None, previous=None, feedback=None, memory=None,
-               artist_id=DEFAULT_ARTIST, rejected_by_human=False):
+               artist_id=DEFAULT_ARTIST, rejected_by_human=False, model=None):
+    # model: בשביל ניסויים (Haiku מול Sonnet על הסט). בפרודקשן תמיד MODEL
+    model = model or MODEL
     if run_id is None:
         run_id = new_run_id()
 
     start = time.time()
     try:
         response = client.messages.create(
-            model=MODEL,
+            model=model,
             max_tokens=MAX_TOKENS,
             system=system_prompt(artist_id),
             messages=[{"role": "user", "content": build_user_message(song, research, previous, feedback, memory, rejected_by_human)}],
@@ -122,7 +124,7 @@ def write_post(song, run_id=None, research=None, previous=None, feedback=None, m
         )
     except anthropic.APIError as e:
         duration_ms = int((time.time() - start) * 1000)
-        log_error(artist_id, "copywriter", MODEL, duration_ms, e, run_id)
+        log_error(artist_id, "copywriter", model, duration_ms, e, run_id)
         print(f"ERROR: {type(e).__name__}: {e}")
         raise
     duration_ms = int((time.time() - start) * 1000)
@@ -150,7 +152,7 @@ def write_post(song, run_id=None, research=None, previous=None, feedback=None, m
             f.write(raw)
         print(f"Copywriter failed (stop_reason={response.stop_reason}): {e}. Raw answer saved to outputs/output.txt")
 
-    cost, call_id = log_call(artist_id, "copywriter", MODEL, response, duration_ms, success, run_id)
+    cost, call_id = log_call(artist_id, "copywriter", model, response, duration_ms, success, run_id)
 
     if success:
         save_draft(artist_id, call_id, song, data)
@@ -203,10 +205,12 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     fixed, fix_cost = write_post(
         song, artist_id=artist_id, run_id=kwargs.get("run_id"), research=kwargs.get("research"),
         memory=kwargs.get("memory"), previous=drafts, feedback=violations_feedback(drafts, found),
+        model=kwargs.get("model"),
     )
     cost = (cost or 0) + (fix_cost or 0)
     if fixed is not None:
         drafts = fixed
+    drafts["rule_fix_round"] = True  # בשביל המדידה: כמה טיוטות ראשונות הפרו כלל
     left = violations(drafts, rules, detail)
     if left:
         print(f"[rules] still broken after the fix round: {left}")
