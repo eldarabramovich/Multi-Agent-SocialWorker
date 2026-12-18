@@ -1,0 +1,79 @@
+# כללים קשיחים שנבדקים בקוד, לא רק מבוקשים בפרומפט.
+# הסט הקבוע הראה שהמודל מפר כללים שכתובים בפרופיל ("Tell me in the comments" למרות "בלי קריאות לפעולה").
+# אז מה שחייב לקרות נאכף כאן. אותן בדיקות רצות בפרודקשן (copywriter) ובסט הבדיקות (scripts/golden_set.py).
+#
+# הכללים של כל אמן נמצאים ב-artist.json, תחת "rules":
+#   "banned_phrases":  ביטויים אסורים (בלי תלות באותיות גדולות)
+#   "banned_patterns": ביטויים רגולריים, לרעיון שלם ולא למשפט אחד (למשל כל אזכור של comments)
+#   "no_questions":    true = אסור "?" בטקסט
+import re
+
+from core.artists import load_artist
+
+DETAIL_MARK = "מה האמן אמר"
+MAX_HASHTAGS = 5
+# נושא אימון "חשוף", בלי פרט מהאמן: "קאבר בס ל-Nightmare של Avenged Sevenfold"
+BARE_COVER = re.compile(r"^קאבר בס ל-?\s*(?P<song>.+?)\s+של\s+(?P<artist>.+?)\s*$")
+
+
+def load_rules(artist_id):
+    return load_artist(artist_id).get("rules", {})
+
+
+def has_detail(song):
+    return DETAIL_MARK in song
+
+
+def credit_line(song):
+    """אם הנושא הוא רק "קאבר בס ל-X של Y", הפוסט הוא שורת קרדיט שנבנית בקוד.
+    בלי פרט מהאמן אין לסוכן מה להגיד, וכל משפט נוסף שהוא כותב הוא מילוי (הסט הראה 3 מתוך 6)"""
+    match = BARE_COVER.match(song.strip())
+    if not match:
+        return None
+    return f"{match['song']} by {match['artist']}, bass cover."
+
+
+def check_text(text, hashtags, rules, detail):
+    """מחזיר את רשימת הכללים שהטקסט הפר. ריקה = עבר"""
+    problems = []
+    low = text.lower()
+    for phrase in rules.get("banned_phrases", []):
+        if phrase.lower() in low:
+            problems.append(f"phrase:{phrase}")
+    for pattern in rules.get("banned_patterns", []):
+        match = re.search(pattern, low)
+        if match:
+            # המילים שנמצאו בפועל, לא הביטוי הרגולרי: ככה גם הקופירייטר וגם אתה מבינים מה הופר
+            problems.append(f"pattern:{match.group(0)}")
+    if rules.get("no_questions") and "?" in text:
+        problems.append("question")
+    if len(hashtags) > MAX_HASHTAGS:
+        problems.append(f"hashtags:{len(hashtags)}")
+    if "#" in text:
+        problems.append("hashtag_in_text")
+    if not detail:
+        sentences = [s for s in re.split(r"[.!?\n]+", text) if s.strip()]
+        if len(sentences) > 1:
+            problems.append("filler_without_detail")
+    return problems
+
+
+def violations(drafts, rules, detail):
+    """{style: [problems]} רק לגרסאות שהפרו משהו"""
+    found = {}
+    for v in drafts["versions"]:
+        problems = check_text(v["text"], drafts.get("hashtags", []), rules, detail)
+        if problems:
+            found[v["style"]] = problems
+    return found
+
+
+def violations_feedback(drafts, found):
+    """ההודעה לקופירייטר: מה בדיוק הופר, עם הטקסט שלו"""
+    texts = {v["style"]: v["text"] for v in drafts["versions"]}
+    lines = [f"- {style}: {', '.join(problems)}\n  הטקסט: {texts[style]}" for style, problems in found.items()]
+    return (
+        "## הפרות כללים שהקוד מצא\n" + "\n".join(lines)
+        + "\n\nתקן רק את הגרסאות שמופיעות כאן, ותוריד את מה שהפר את הכלל. "
+        "אל תנסח את אותו רעיון במילים אחרות. גרסאות שלא מופיעות כאן השאר בדיוק כמו שהן."
+    )

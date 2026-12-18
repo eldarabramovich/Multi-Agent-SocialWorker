@@ -1,15 +1,39 @@
 {
   "name": "Eldar",
-  "genre": "סרטוני נגינה על בס: קאברים וג'אמים, רוק ומטאל ופאנק",
+  "genre": "קאברים על בס 5 מיתרים: מטאלקור, פרוג מטאל ופוסט־הארדקור",
   "instagram": {
     "token_env": "INSTAGRAM_ACCESS_TOKEN",
     "user_env": "INSTAGRAM_USER_ID"
   },
-  "chat_ids": [459763480],
-   "styles": {
+  "chat_ids": [
+    459763480
+  ],
+  "max_revisions": 0,
+  "styles": {
     "direct": "ישיר: איזה שיר, ומה מעניין אותו בקו הבס או בסאונד. בלי קישוטים",
     "personal": "אישי: למה בחר בשיר הזה או מה הוא אומר לו. חם, לא דרמטי",
-    "technical": "פרט אחד מדויק על החלק בבס: איזה חלק בשיר, טכניקה או סאונד. בלי שאלות משעממות בלי קשר ובלי ליצור עניין , לדעת  כמה מיתרים צריך להישתמש בשיר",
-    "max_revisions": 0
+    "technical": "פרט אחד מדויק על החלק בבס: איזה חלק בשיר, טכניקה או סאונד. בלי שאלות משעממות בלי קשר ובלי ליצור עניין, לדעת כמה מיתרים צריך להשתמש בשיר"
+  },
+  "rules": {
+    "banned_phrases": [
+      "keep coming back",
+      "for a while",
+      "something new every time",
+      "notice something new",
+      "one of the bands i play",
+      "wanted to try",
+      "asking for a raise",
+      "negotiat",
+      "turn it up"
+    ],
+    "banned_patterns": [
+      "\\bcomments?\\b|\\bcomment below\\b",
+      "\\blet me know\\b|\\btell me\\b",
+      "\\b(follow|subscribe)\\b",
+      "\\b(so|is|was|pretty|really|super) (hard|difficult|tricky)\\b",
+      "\\bcrazy\\b",
+      "\\beasy\\b"
+    ],
+    "no_questions": true
   }
 }

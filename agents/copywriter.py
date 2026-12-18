@@ -157,6 +157,42 @@ def write_post(song, run_id=None, research=None, previous=None, feedback=None, m
     return data, cost
 
 
+def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
+    """write_post + אכיפה בקוד. משתמשים בזה בפרודקשן ובסט הבדיקות, כדי ששניהם יבדקו אותו דבר.
+    1. נושא בלי פרט מהאמן: שורת קרדיט שנבנית בקוד, בלי טקסט מהמודל
+    2. גרסה שהפרה כלל: סבב תיקון אחד בלבד, עם ההפרה המדויקת. מה שנשאר אחריו מודפס ללוג"""
+    from core.rules import credit_line, has_detail, load_rules, violations, violations_feedback
+
+    drafts, cost = write_post(song, artist_id=artist_id, **kwargs)
+    if drafts is None:
+        return drafts, cost
+
+    credit = credit_line(song)
+    if credit:
+        for v in drafts["versions"]:
+            v["text"] = credit
+        return drafts, cost
+
+    rules = load_rules(artist_id)
+    detail = has_detail(song)
+    found = violations(drafts, rules, detail)
+    if not found:
+        return drafts, cost
+
+    print(f"[rules] {found} -> one fix round")
+    fixed, fix_cost = write_post(
+        song, artist_id=artist_id, run_id=kwargs.get("run_id"), research=kwargs.get("research"),
+        memory=kwargs.get("memory"), previous=drafts, feedback=violations_feedback(drafts, found),
+    )
+    cost = (cost or 0) + (fix_cost or 0)
+    if fixed is not None:
+        drafts = fixed
+    left = violations(drafts, rules, detail)
+    if left:
+        print(f"[rules] still broken after the fix round: {left}")
+    return drafts, cost
+
+
 if __name__ == "__main__":
     song = "השיר 'פרגולות' מתוך האלבום החדש. יוצא בשבוע הבא."
     data, cost = write_post(song)

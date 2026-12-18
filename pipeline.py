@@ -14,7 +14,7 @@ from core.logger import new_run_id, start_run, finish_run, save_human_decision, 
 from core.notify import send_alert
 from core.utils import output_path
 from agents.researcher import get_research
-from agents.copywriter import write_post
+from agents.copywriter import write_post, write_post_checked
 from core.artists import DEFAULT_ARTIST, load_artist
 from agents.critic import review
 
@@ -107,7 +107,7 @@ def copywriter_node(state: State):
             "## הגרסה שהאמן דחה\n" + rejected_text
             + "\n\n## ההערה שלו (חשובה יותר מכל הערה אחרת)\n" + state["human_feedback"]
         )
-        drafts, _ = write_post(
+        drafts, _ = write_post_checked(
             state["song"],
             run_id=state["run_id"],
             research=state["research"],
@@ -121,7 +121,7 @@ def copywriter_node(state: State):
     # 2. טיוטה ראשונה
     if state["critique"] is None:
         print("[copywriter] first draft")
-        drafts, _ = write_post(
+        drafts, _ = write_post_checked(
             state["song"], run_id=state["run_id"], research=state["research"], memory=state["memory"],
             artist_id=state["artist_id"],
         )
@@ -130,7 +130,7 @@ def copywriter_node(state: State):
     # 3. תיקון לפי המבקר
     revision = state["revisions"] + 1
     print(f"[copywriter] revision {revision} based on critic feedback")
-    drafts, _ = write_post(
+    drafts, _ = write_post_checked(
         state["song"],
         run_id=state["run_id"],
         research=state["research"],

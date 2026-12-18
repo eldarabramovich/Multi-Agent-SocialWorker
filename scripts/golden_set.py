@@ -16,29 +16,12 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from core.artists import ARTISTS_DIR, styles_for
+from core.rules import DETAIL_MARK, check_text, load_rules
 from core.logger import DB_PATH
 from core.utils import output_path
 
-DETAIL_MARK = "מה האמן אמר"
 MAX_CASES = 12
-MAX_HASHTAGS = 5
 SIMILAR_TO_REJECTED = 0.6  # דמיון (0 עד 1) לטקסט שהאמן כבר דחה
-
-# הכללים ההתחלתיים לכל אמן. אחרי build הם נשמרים ב-golden.json, ושם עורכים אותם
-DEFAULT_RULES = {
-    "eldar": {
-        "banned_phrases": [
-            "keep coming back", "for a while", "something new every time", "notice something new",
-            "one of the bands i play", "wanted to try", "drop a comment", "let me know",
-            "follow for more", "turn it up", "asking for a raise", "negotiat",
-        ],
-        # הכללות על קושי ("השיר קשה", "מטורף"). עובדה טכנית כמו "the hardest part was the muting" מותרת
-        "banned_patterns": [r"\b(so|is|was|pretty|really|super) (hard|difficult|tricky)\b",
-                            r"\bcrazy\b", r"\beasy\b"],
-        "no_questions": True,
-    },
-}
-
 
 def golden_path(artist_id):
     return ARTISTS_DIR / artist_id / "golden.json"
@@ -55,11 +38,11 @@ def build(artist_id):
     without = [s for s in unique if DETAIL_MARK not in s]
     # רוב הסט עם פרט מהאמן, וכמה בלי: שני המצבים צריכים לעבוד
     cases = with_detail[: MAX_CASES - 3] + without[:3]
-    data = {"cases": [{"song": s} for s in cases], **DEFAULT_RULES.get(artist_id, {})}
+    data = {"cases": [{"song": s} for s in cases]}
     golden_path(artist_id).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Saved {len(cases)} cases ({len(with_detail[: MAX_CASES - 3])} with the artist's detail) "
           f"to {golden_path(artist_id)}")
-    print("Read it once: remove cases that don't make sense, and edit the rules if needed.")
+    print("Read it once and remove cases that don't make sense. The rules live in artist.json under \"rules\".")
 
 
 # ---------- run: הקופירייטר על כל הסט, ובדיקת הכללים בקוד ----------
@@ -71,38 +54,23 @@ def rejected_texts(artist_id):
 
 
 def check_version(text, hashtags, rules, has_detail, rejected):
-    """מחזיר רשימה של הכללים שהגרסה הפרה. ריקה = עברה"""
-    problems = []
-    low = text.lower()
-    for phrase in rules.get("banned_phrases", []):
-        if phrase.lower() in low:
-            problems.append(f"phrase:{phrase}")
-    for pattern in rules.get("banned_patterns", []):
-        if re.search(pattern, low):
-            problems.append(f"pattern:{pattern}")
-    if rules.get("no_questions") and "?" in text:
-        problems.append("question")
-    if len(hashtags) > MAX_HASHTAGS:
-        problems.append(f"hashtags:{len(hashtags)}")
-    if "#" in text:
-        problems.append("hashtag_in_text")
-    if not has_detail:
-        # בלי פרט מהאמן: שורת קרדיט אחת בלבד, בלי משפטי מילוי
-        sentences = [s for s in re.split(r"[.!?\n]+", text) if s.strip()]
-        if len(sentences) > 1:
-            problems.append("filler_without_detail")
+    """הבדיקות של core/rules.py, ועוד דמיון לפוסטים שהאמן דחה (רק כאן: צריך את ה-DB)"""
+    problems = check_text(text, hashtags, rules, has_detail)
     for old in rejected:
-        if SequenceMatcher(None, low, old.lower()).ratio() >= SIMILAR_TO_REJECTED:
+        if SequenceMatcher(None, text.lower(), old.lower()).ratio() >= SIMILAR_TO_REJECTED:
             problems.append("similar_to_rejected")
             break
     return problems
 
 
 def run(artist_id):
-    from agents.copywriter import write_post
+    from agents.copywriter import write_post_checked
     from core.memory import load_memory
 
     data = json.loads(golden_path(artist_id).read_text(encoding="utf-8"))
+    # הכללים מ-artist.json, כמו בפרודקשן. golden.json ישן שעוד מחזיק כללים: הם נוספים
+    rules = {**{k: data[k] for k in ("banned_phrases", "banned_patterns", "no_questions") if k in data},
+             **load_rules(artist_id)}
     memory, _ = load_memory(artist_id)  # כמו בפרודקשן: הקופירייטר מקבל את הזיכרון
     rejected = rejected_texts(artist_id)
     expected_styles = sorted(styles_for(artist_id))
@@ -114,7 +82,8 @@ def run(artist_id):
         has_detail = DETAIL_MARK in song
         print(f"[{i}/{len(data['cases'])}] {song.splitlines()[0][:60]}")
         try:
-            drafts, cost = write_post(song, memory=memory, artist_id=artist_id)
+            # אותה פונקציה כמו בפרודקשן: כולל שורת הקרדיט וסבב התיקון של הכללים
+            drafts, cost = write_post_checked(song, memory=memory, artist_id=artist_id)
         except Exception as e:
             rows.append({"case": i, "style": "-", "passed": False, "problems": f"error:{type(e).__name__}", "text": ""})
             broken["error"] += 1
@@ -124,7 +93,7 @@ def run(artist_id):
         if styles != expected_styles:
             broken["wrong_styles"] += 1
         for v in drafts["versions"]:
-            problems = check_version(v["text"], drafts["hashtags"], data, has_detail, rejected)
+            problems = check_version(v["text"], drafts["hashtags"], rules, has_detail, rejected)
             for p in problems:
                 broken[p.split(":")[0]] += 1
             rows.append({"case": i, "style": v["style"], "passed": not problems,
