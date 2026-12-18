@@ -22,7 +22,12 @@ VIDEO_STATUS_TIMEOUT = 900
 
 
 class InstagramError(Exception):
-    pass
+    def __init__(self, message, code=None):
+        super().__init__(message)
+        self.code = code  # הקוד של Meta. 190 = הטוקן לא תקף (בוטל, שונתה סיסמה, או בדיקת אבטחה)
+
+
+TOKEN_INVALID = 190
 
 
 def _request(creds, method, path, params=None):
@@ -41,12 +46,14 @@ def _request(creds, method, path, params=None):
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         # Meta מחזירה הסבר מסודר בגוף התשובה. מציגים אותו במקום "HTTP 400" סתמי
+        code = None
         try:
             error = json.loads(e.read().decode("utf-8")).get("error", {})
-            message = f"{error.get('type')} (code {error.get('code')}): {error.get('message')}"
+            code = error.get("code")
+            message = f"{error.get('type')} (code {code}): {error.get('message')}"
         except Exception:
             message = f"HTTP {e.code}"
-        raise InstagramError(message) from None
+        raise InstagramError(message, code=code) from None
 
 
 def whoami(creds):

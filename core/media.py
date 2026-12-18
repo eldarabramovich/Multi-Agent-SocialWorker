@@ -54,15 +54,28 @@ def prepare_image(path, out_path):
     if image.mode != "RGB":
         image = image.convert("RGB")  # PNG שקוף לא נשמר ישר כ-JPEG
 
-    ratio = image.width / image.height
-    if not MIN_RATIO <= ratio <= MAX_RATIO:
-        raise MediaError(
-            f"aspect ratio {ratio:.2f} is outside Instagram's range "
-            f"({MIN_RATIO:.2f} to {MAX_RATIO}). Crop the image first"
-        )
+    image, warnings = crop_to_instagram(image)
     image.thumbnail((MAX_SIDE, MAX_SIDE))
     image.save(out_path, "JPEG", quality=JPEG_QUALITY)
-    return {"width": image.width, "height": image.height}, []
+    return {"width": image.width, "height": image.height}, warnings
+
+
+def crop_to_instagram(image):
+    """תמונה מחוץ לטווח של אינסטגרם נחתכת מהמרכז, במקום שגיאה.
+    גבוהה מדי (תמונת טלפון 9:16) -> 4:5. רחבה מדי (פנורמה) -> 1.91:1.
+    מחזיר (תמונה, אזהרות): האדם רואה שהתמונה נחתכה לפני שהוא מאשר"""
+    ratio = image.width / image.height
+    if MIN_RATIO <= ratio <= MAX_RATIO:
+        return image, []
+    target = MIN_RATIO if ratio < MIN_RATIO else MAX_RATIO
+    if ratio < target:   # גבוהה מדי: חותכים למעלה ולמטה
+        width, height = image.width, round(image.width / target)
+    else:                # רחבה מדי: חותכים בצדדים
+        width, height = round(image.height * target), image.height
+    left, top = (image.width - width) // 2, (image.height - height) // 2
+    cropped = image.crop((left, top, left + width, top + height))
+    shape = "4:5" if target == MIN_RATIO else "1.91:1"
+    return cropped, [f"image was cropped from the center to {shape} (ratio was {ratio:.2f})"]
 
 
 # ---------- וידאו ----------
@@ -126,13 +139,8 @@ def inspect(path):
             image = ImageOps.exif_transpose(Image.open(path))
         except Exception as e:
             raise MediaError(f"cannot open image: {e}") from None
-        ratio = image.width / image.height
-        if not MIN_RATIO <= ratio <= MAX_RATIO:
-            raise MediaError(
-                f"aspect ratio {ratio:.2f} is outside Instagram's range "
-                f"({MIN_RATIO:.2f} to {MAX_RATIO}). Crop the image first"
-            )
-        return media_type, []
+        _, warnings = crop_to_instagram(image)
+        return media_type, warnings
 
     info = probe_video(path)
     seconds = info["seconds"]

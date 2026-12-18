@@ -73,4 +73,4 @@ python -m scripts.golden_set run <artist>   # the fixed test set (costs about 2 
 python -m pytest
 ```
 
-28 tests, no API calls and no network: the model and the web search are replaced with mocks, and the graph runs with an in-memory checkpoint. GitHub Actions runs them on every push.
+34 tests, no API calls and no network: the model, the web search and Instagram are replaced with mocks, and the graph runs with an in-memory checkpoint. GitHub Actions runs them on every push.

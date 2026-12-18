@@ -6,7 +6,8 @@ from datetime import datetime
 from pathlib import Path
 
 from core.artists import ArtistError, instagram_credentials
-from core.instagram import InstagramError, publish_media, whoami
+from core.instagram import TOKEN_INVALID, InstagramError, publish_media, whoami
+from core.notify import send_alert
 from core.logger import DB_PATH, init_db, now
 from core.media import MediaError, delete_upload, prepare, upload
 
@@ -83,6 +84,13 @@ def publish_post(post_id):
         Path(post["media_path"]).unlink(missing_ok=True)  # פורסם: כבר לא צריך את הקובץ המקומי
     except (InstagramError, MediaError, ArtistError, OSError) as e:
         _set(post_id, status="failed", error=str(e))
+        if getattr(e, "code", None) == TOKEN_INVALID:
+            # טוקן Unified login לא פג מעצמו, אז זה תמיד אירוע: בוטל, סיסמה שונתה, או בדיקת אבטחה.
+            # בלי התראה מגלים את זה רק כשפוסט מתוזמן לא עלה
+            send_alert(
+                f"הטוקן של אינסטגרם של {post['artist_id']} הפסיק לעבוד, ופוסט {post_id} לא פורסם.\n"
+                "צריך להיכנס לאינסטגרם (אולי יש בדיקת אבטחה), ליצור טוקן חדש ולעדכן את .env"
+            )
     finally:
         if public_id:
             delete_upload(public_id, post["media_type"])
