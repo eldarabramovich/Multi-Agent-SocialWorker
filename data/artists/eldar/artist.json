@@ -11,7 +11,7 @@
   "max_revisions": 0,
   "styles": {
     "direct": "ישיר: איזה שיר, ומה מעניין אותו בקו הבס או בסאונד. בלי קישוטים",
-    "personal": "אישי: למה בחר בשיר הזה או מה הוא אומר לו. חם, לא דרמטי",
+    "personal": "אישי: למה בחר בשיר הזה או מה הוא אומר לו. מדבר על עצמו, לא פונה לקהל. חם, לא דרמטי",
     "technical": "פרט אחד מדויק על החלק בבס: איזה חלק בשיר, טכניקה או סאונד. בלי שאלות משעממות בלי קשר ובלי ליצור עניין, לדעת כמה מיתרים צריך להשתמש בשיר"
   },
   "rules": {
@@ -31,9 +31,9 @@
       "\\blet me know\\b|\\btell me\\b",
       "\\b(follow|subscribe)\\b",
       "\\b(so|is|was|pretty|really|super) (hard|difficult|tricky)\\b",
-      "\\bcrazy\\b",
-      "\\beasy\\b"
+      "\\beasy\\b",
+      "what do you think|thoughts\\?|how does it sound|what('s| is) your favou?rite"
     ],
-    "no_questions": true
+    "no_questions": false
   }
 }

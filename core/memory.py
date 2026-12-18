@@ -78,8 +78,13 @@ def load_memory(artist_id):
     """מחזיר (טקסט לפרומפט, כמה החלטות נכנסו). טקסט ריק אם אין עדיין החלטות"""
     decisions = _decisions(artist_id)
     # עריכות קודם: הן מראות בדיוק מה האמן שינה. אישורים אחריהן
-    edited = [d for d in decisions if d["decision"] == "edited"]
-    approved = [d for d in decisions if d["decision"] == "approved"]
+    # דוגמה "טובה" שמפרה כלל קשיח לא נכנסת: אחרת הפרופיל אומר "בלי קריאות לפעולה"
+    # והזיכרון מראה פוסט מאושר עם "Drop a comment below" (הסט הקבוע: 9 מתוך 12 טיוטות ראשונות)
+    from core.rules import check_text, load_rules
+    rules = load_rules(artist_id)
+    breaks_rules = lambda d: bool(check_text(d.get("text") or "", [], rules, detail=True))
+    edited = [d for d in decisions if d["decision"] == "edited" and not breaks_rules(d)]
+    approved = [d for d in decisions if d["decision"] == "approved" and not breaks_rules(d)]
     good = (edited + approved)[:MAX_GOOD]
     rejected = [d for d in decisions if d["decision"] == "rejected" and d.get("reason")][:MAX_REJECTED]
 
