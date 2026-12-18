@@ -12,6 +12,8 @@ from core.artists import load_artist
 
 DETAIL_MARK = "מה האמן אמר"
 READY_MARK = "פוסט מוכן מהאמן:"
+# עובדה מחוקר השירים שהאמן בחר. היא כן פרט (אפשר לכתוב סביבה), אבל לא המילים של האמן
+FACT_MARK = "עובדה על השיר (האמן בחר מהמחקר):"
 MAX_HASHTAGS = 5
 # נושא אימון "חשוף", בלי פרט מהאמן: "קאבר בס ל-Nightmare של Avenged Sevenfold"
 BARE_COVER = re.compile(r"^קאבר בס ל-?\s*(?P<song>.+?)\s+של\s+(?P<artist>.+?)\s*$")
@@ -22,7 +24,7 @@ def load_rules(artist_id):
 
 
 def has_detail(song):
-    return DETAIL_MARK in song
+    return DETAIL_MARK in song or FACT_MARK in song
 
 
 def credit_line(song):

@@ -17,39 +17,63 @@ from pathlib import Path
 from core.agent_loop import run_agent
 from core.artists import DEFAULT_ARTIST
 from core.rules import BARE_COVER
-from core.utils import extract_json
+from core.utils import extract_json, output_path
 
 MODEL = "claude-haiku-5-5"
 CACHE_DIR = Path("data/song_cache")
 MAX_FACTS = 5
 MOODS = ["aggressive", "technical", "melodic", "groovy", "epic", "dark", "atmospheric"]
 # ציטוט של 4 מילים ומעלה בתוך מירכאות: כנראה מילים של השיר
-LONG_QUOTE = re.compile(r"[\"“”'‘’][^\"“”'‘’]*(?:\s+\S+){3,}[^\"“”'‘’]*[\"“”'‘’]")
+# רק מירכאות כפולות: גרש (band's, That's) הוא לא ציטוט. ההרצה הראשונה זרקה ככה 2 עובדות תקינות
+LONG_QUOTE = re.compile(r"[\"“”][^\"“”]*(?:\s+[^\"“”\s]+){3,}[^\"“”]*[\"“”]")
+
+KINDS = ["bass", "music"]
+# המודל עצמו מודה שהעובדה לא על השיר הזה ("though that comment concerns a different album")
+OFF_TOPIC = re.compile(r"\b(different|another|other) (album|song|record|track)\b", re.I)
+
+# נתוני הוצאה ולא השיר עצמו. גם אם המודל מביא אותם, הקוד זורק
+RELEASE_INFO = re.compile(r"\b(released|single|music video|label|studios?|produced|producer|mix(ed|ing)|master(ed|ing)|chart|billboard|streams?|spotify|certified|gold|platinum|grammy|award)\b", re.I)
+
+# "X is credited with bass": השם כבר בשדה bassist, זו לא עובדה שאפשר לכתוב עליה פוסט
+JUST_CREDIT = re.compile(r"^[^.]*\b(credited|listed|lists?)\b[^.]*\b(bass|bassist)\b[^.]*\.?$", re.I)
 
 WEB_SEARCH_TOOL = {"type": "web_search_20250305", "name": "web_search", "max_uses": 4}
 
 SYSTEM_PROMPT = f"""
-אתה חוקר מוזיקה. מקבלים שם שיר ושם להקה, ומחפשים ברשת עובדות שבסיסט שמנגן קאבר לשיר ירצה לדעת.
+אתה חוקר מוזיקה. מקבלים שם שיר ושם להקה, ומחפשים ברשת מה קורה **בתוך השיר עצמו**, מוזיקלית.
+מי שיקרא את זה הוא בסיסט שמנגן קאבר לשיר ורוצה לכתוב עליו משפט אחד.
 
-## מה לחפש, לפי סדר חשיבות
-1. הבס בשיר: מי הבסיסט שהקליט, כיוונון (tuning), טכניקה (סלאפ, טאפינג, פיק), כמה מיתרים
-2. ההקלטה: מאיזה אלבום, איזו שנה, סיפור מאחורי ההקלטה
-3. מקום השיר אצל הלהקה: סינגל, שיר שמנגנים בהופעות, שיר שמשהו מיוחד קרה סביבו
+## מה לחפש: השיר עצמו
+- מבנה: חלקים, מעברים, שינויי קצב או משקל (למשל 7/8), שבירות, סיום מפתיע
+- ריפים ומוטיבים: ריף הפתיחה, ריף שחוזר, החלק הכי כבד, החלק השקט
+- הבס בשיר: מה הבס עושה בחלק מסוים, טכניקה (סלאפ, טאפינג, פיק), כיוונון, סולו או רגע של בס
+- איך השיר נוצר מוזיקלית: למשל מאיזה ריף הוא התחיל, מה הלהקה אמרה על החלק הזה בראיון
+
+## מה לא להביא, גם אם זה נכון
+- נתוני הוצאה: תאריך, סינגל, קליפ, לייבל, אולפן, מפיק, מיקס, מאסטרינג, מצעדים, השמעות, פרסים
+- טריוויה: משחקי וידאו, ספורט, טלוויזיה, רשימות "הכי טובים"
+- מי ניגן בס ("X is credited with bass"): השם כבר בשדה bassist
+- עובדות על אלבום או שיר אחר, או על המקור עצמו ("Wikipedia lists...")
+אם מצאת רק עובדות כאלה, החזר facts ריק. זה בסדר גמור.
 
 ## כללים
-- רק עובדות שמצאת בחיפוש. כל עובדה עם כתובת ה-URL המדויקת שבה מצאת אותה.
-- אם לא מצאת משהו, השאר null או רשימה ריקה. עדיף כרטיס ריק מעובדה מומצאת.
-- אסור לצטט מילים של השיר (lyrics), אפילו שורה אחת.
-- כל עובדה: משפט קצר אחד, באנגלית, בלי שיפוט ("amazing", "legendary").
-- עד {MAX_FACTS} עובדות.
-- mood: מילה אחת שמתארת את אופי השיר, מתוך: {", ".join(MOODS)}
+- kind לכל עובדה: music (מה קורה בשיר: מבנה, משקל, ריף, חלק) או bass (מה הבס עושה בשיר)
+- אל תייחס לבס משהו שהמקור אומר על גיטרה. לא ברור איזה כלי? אל תביא את העובדה
+- bassist: שם בלבד, בלי הערות. לא בטוח? null
+- tuning רק אם מקור אמין אומר את זה במפורש. טאבים של מעריצים לא מספיקים: null
+- רק עובדות שמצאת בחיפוש, כל אחת עם כתובת ה-URL המדויקת שבה מצאת אותה
+- אסור לצטט מילים של השיר (lyrics), אפילו שורה אחת
+- כל עובדה: משפט קצר אחד, באנגלית, בלי שיפוט ("amazing", "legendary")
+- עד {MAX_FACTS} עובדות
+- notes: משפט אחד, עד 25 מילים
+- mood: מילה אחת מתוך: {", ".join(MOODS)}
 
 ## פורמט התשובה
 JSON בלבד, בלי טקסט לפני או אחרי:
 {{"song": "...", "artist": "...", "album": "..." או null, "year": מספר או null,
   "bassist": "..." או null, "tuning": "..." או null, "mood": "...",
-  "facts": [{{"fact": "...", "source": "https://..."}}],
-  "notes": "מה לא מצאת או מה לא בטוח"}}
+  "facts": [{{"fact": "...", "kind": "music|bass", "source": "https://..."}}],
+  "notes": "..."}}
 """
 
 
@@ -90,9 +114,21 @@ def clean_card(card, urls):
             dropped.append({"fact": fact, "why": "source_not_searched"})
         elif LONG_QUOTE.search(fact):
             dropped.append({"fact": fact, "why": "long_quote"})
+        elif JUST_CREDIT.search(fact) and not re.search(r"\b(also|and he|and she|while)\b", fact):
+            dropped.append({"fact": fact, "why": "just_credit"})
+        elif RELEASE_INFO.search(fact):
+            dropped.append({"fact": fact, "why": "release_info"})
+        elif f.get("kind") not in KINDS:
+            dropped.append({"fact": fact, "why": "not_about_the_song"})
+        elif OFF_TOPIC.search(fact):
+            dropped.append({"fact": fact, "why": "off_topic"})
         else:
-            kept.append({"fact": fact, "source": source})
+            kept.append({"fact": fact, "kind": f["kind"], "source": source})
+    # עובדות על הבס קודם: אלה שבסיסט ירצה לבחור מהן
+    kept.sort(key=lambda f: KINDS.index(f["kind"]))
     card["facts"] = kept[:MAX_FACTS]
+    if isinstance(card.get("bassist"), str):
+        card["bassist"] = card["bassist"].split("(")[0].strip() or None
     if card.get("mood") not in MOODS:
         card["mood"] = None
     card["dropped"] = dropped
@@ -109,7 +145,7 @@ def research_song(song, artist, run_id=None, artist_id=DEFAULT_ARTIST):
         user_message=f'השיר: "{song}" של {artist}',
         tools=[WEB_SEARCH_TOOL],
         tool_functions={},
-        max_tokens=3000,
+        max_tokens=6000,
         run_id=run_id,
         collect=blocks,
     )
@@ -117,7 +153,9 @@ def research_song(song, artist, run_id=None, artist_id=DEFAULT_ARTIST):
     try:
         card = extract_json(raw)
     except json.JSONDecodeError:
-        print("[song_researcher] no valid JSON")
+        raw_file = output_path(f"song_raw_{slug(song, artist)}.txt")
+        raw_file.write_text(f"stop_reason: {response.stop_reason}\n\n{raw}", encoding="utf-8")
+        print(f"[song_researcher] no valid JSON. Raw answer saved to {raw_file}")
         return None
     return clean_card(card, searched_urls(blocks))
 

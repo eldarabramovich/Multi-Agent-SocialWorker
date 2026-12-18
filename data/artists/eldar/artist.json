@@ -10,9 +10,9 @@
   ],
   "max_revisions": 0,
   "styles": {
-    "direct": "ישיר: איזה שיר, ומה מעניין אותו בקו הבס או בסאונד. בלי קישוטים",
-    "personal": "אישי: למה בחר בשיר הזה או מה הוא אומר לו. מדבר על עצמו, לא פונה לקהל. חם, לא דרמטי",
-    "technical": "פרט אחד מדויק על החלק בבס: איזה חלק בשיר, טכניקה או סאונד. בלי שאלות משעממות בלי קשר ובלי ליצור עניין, לדעת כמה מיתרים צריך להשתמש בשיר"
+    "identity": "זהות מוזיקלית: מה מאפיין את השיר מוזיקלית (קצב, מלודיה, כובד, מבנה), במשפט אחד שנשען על פרט קונקרטי מהשיר. לא תיאור כללי שמתאים לכל שיר",
+    "contrast": "ניגוד: שני דברים בשיר שעומדים זה מול זה (כבד מול מלודי, מסובך מול פשוט, שקט מול רועש). רק ניגוד שבאמת קיים בשיר לפי מה שהאמן אמר",
+    "signature": "סימן היכר: דבר אחד שמייחד את השיר הזה (ריף, גרוב, מעבר, רגע מסוים). קורא לו בשם, לא 'something special'"
   },
   "rules": {
     "banned_phrases": [
@@ -24,7 +24,10 @@
       "wanted to try",
       "asking for a raise",
       "negotiat",
-      "turn it up"
+      "turn it up",
+      "something special about",
+      "pulls you into",
+      "into its world"
     ],
     "banned_patterns": [
       "\\bcomments?\\b|\\bcomment below\\b",
@@ -34,7 +37,8 @@
       "\\beasy\\b",
       "what do you think|thoughts\\?|how does it sound|what('s| is) your favou?rite",
       "\\b(the|this|in this|my) video\\b|\\bvideo shows\\b|\\byou can (see|hear)\\b",
-      "\\b(fun|a joy|a blast|satisfying) to play\\b|\\b(is|was) (a blast|a joy|so fun)\\b|\\bis what makes (it|this)\\b|\\bwhat makes (it|this) (so )?(special|fun|great)\\b"
+      "\\b(fun|a joy|a blast|satisfying) to play\\b|\\b(is|was) (a blast|a joy|so fun)\\b|\\bis what makes (it|this)\\b|\\bwhat makes (it|this) (so )?(special|fun|great)\\b",
+      "\\b(sitting|sits|living|lives) (on|in) the low end\\b|\\bplaying the low end\\b"
     ],
     "no_questions": false
   }

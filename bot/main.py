@@ -215,7 +215,15 @@ async def on_decision(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
     else:
         question = await asyncio.to_thread(pending_question, run_id)
-        if question and question.get("text", "").strip().endswith(", bass cover."):
+        last = bool(question) and question.get("human_rounds", 0) >= MAX_HUMAN_ROUNDS
+        context.user_data["awaiting"]["last"] = last
+        if last:
+            # הדחייה הזאת סוגרת את ההרצה: אומרים את זה לפני שהאמן משקיע בתשובה
+            await query.message.reply_text(
+                f"זו הדחייה האחרונה ({MAX_HUMAN_ROUNDS} סבבים נגמרו), אז ההרצה תיסגר בלי גרסה חדשה.\n"
+                "כתוב משפט אחד למה, כדי שהזיכרון ילמד. לפוסט חדש על השיר: /practice"
+            )
+        elif question and question.get("text", "").strip().endswith(", bass cover."):
             # שורת קרדיט: אין מה "לתקן", חסר פרט. מבקשים אותו, והתשובה הופכת ללב הפוסט
             await query.message.reply_text(
                 "על השיר הזה לא היה פרט ממך, אז יצאה רק שורת קרדיט.\n"
@@ -254,7 +262,8 @@ async def handle_followup(update: Update, context: ContextTypes.DEFAULT_TYPE):
         decision = {"decision": "edited", "text": reply, "chat_id": chat_id}
     else:
         decision = {"decision": "rejected", "reason": reply, "chat_id": chat_id}
-        await update.message.reply_text("כותב גרסה חדשה לפי ההערה שלך...")
+        if not awaiting.get("last"):
+            await update.message.reply_text("כותב גרסה חדשה לפי ההערה שלך...")
     log.info(f"Run {awaiting['run_id']} {decision['decision']}")
     await resume(update.message, awaiting["run_id"], decision)
 
@@ -631,7 +640,7 @@ async def run_practice(message, context, chat_id, topic=None):
         f"🎯 פוסט אימון: {topic}\n\n"
         f"משפט אחד ממך: {question}",
         reply_markup=InlineKeyboardMarkup([[
-            InlineKeyboardButton("⏭ בלי פרטים", callback_data="practice:go"),
+            InlineKeyboardButton("🔎 תביא עובדות על השיר", callback_data="practice:research"),
             InlineKeyboardButton("🔀 שיר אחר", callback_data="practice:next"),
         ]]),
     )
@@ -691,6 +700,64 @@ async def on_practice_go(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text("לא מצאתי נושא. שלח /practice")
         return
     await start_pipeline(query.message, update.effective_chat.id, topic)
+
+
+async def on_practice_research(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """במקום לכתוב פרט: חוקר השירים מביא עובדות על השיר, והאמן בוחר אחת בלחיצה"""
+    query = update.callback_query
+    await query.answer()
+    if update.effective_chat.id not in ALLOWED_CHAT_IDS:
+        return
+    await query.edit_message_reply_markup(reply_markup=None)
+    from agents.song_researcher import get_song_card, parse_topic
+    topic = context.user_data.get("practice_topic")
+    parsed = parse_topic(topic) if topic else None
+    if parsed is None:
+        await query.message.reply_text("אין לי איך לחקור את הנושא הזה. כתוב משפט אחד, או /practice לשיר אחר")
+        return
+    await query.message.reply_text("🔎 חוקר את השיר, זה לוקח בערך חצי דקה...")
+    try:
+        card = await asyncio.to_thread(get_song_card, parsed[0], parsed[1],
+                                       artist_id=current_artist(update.effective_chat.id))
+    except Exception as e:  # חיפוש שנכשל לא מפיל את הבוט
+        log.warning(f"song researcher failed: {e}")
+        card = None
+    facts = (card or {}).get("facts") or []
+    no_fact = InlineKeyboardButton("⏭ בלי עובדה (רק קרדיט)", callback_data="practice:go")
+    if not facts:
+        await query.message.reply_text(
+            "לא מצאתי עובדות מוזיקליות על השיר הזה. כתוב משפט אחד משלך, או:",
+            reply_markup=InlineKeyboardMarkup([[no_fact]]),
+        )
+        return
+    context.user_data["practice_facts"] = facts
+    icons = {"bass": "🎸", "music": "🎼"}
+    lines = [f"{i}. {icons.get(f['kind'], '•')} {f['fact']}" for i, f in enumerate(facts, 1)]
+    await query.message.reply_text(
+        "בחר עובדה, והפוסט ייכתב סביבה. תוודא שהיא נכונה, אתה מכיר את השיר:\n\n" + "\n".join(lines)
+        + "\n\nאו כתוב משפט משלך במקום",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton(str(i), callback_data=f"practice:fact:{i - 1}") for i in range(1, len(facts) + 1)],
+            [no_fact],
+        ]),
+        disable_web_page_preview=True,
+    )
+
+
+async def on_practice_fact(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    if update.effective_chat.id not in ALLOWED_CHAT_IDS:
+        return
+    await query.edit_message_reply_markup(reply_markup=None)
+    from core.rules import FACT_MARK
+    topic = context.user_data.pop("practice_topic", None)
+    facts = context.user_data.pop("practice_facts", None)
+    index = int(query.data.rsplit(":", 1)[1])
+    if topic is None or not facts or index >= len(facts):
+        await query.message.reply_text("לא מצאתי את העובדה. שלח /practice")
+        return
+    await start_pipeline(query.message, update.effective_chat.id, f"{topic}\n{FACT_MARK} {facts[index]['fact']}")
 
 
 async def practice(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -796,6 +863,8 @@ def main():
     app.add_handler(CallbackQueryHandler(on_train_next, pattern=r"^train:next$"))
     app.add_handler(CallbackQueryHandler(on_practice_next, pattern=r"^practice:next$"))
     app.add_handler(CallbackQueryHandler(on_practice_go, pattern=r"^practice:go$"))
+    app.add_handler(CallbackQueryHandler(on_practice_research, pattern=r"^practice:research$"))
+    app.add_handler(CallbackQueryHandler(on_practice_fact, pattern=r"^practice:fact:\d+$"))
     app.add_handler(CallbackQueryHandler(on_practice_answer_kind, pattern=r"^practice:as_(post|detail)$"))
     # /cancel גם מחוץ לשיחה, למשל כשהבוט מחכה לעריכה או לסיבת דחייה
     app.add_handler(CommandHandler("cancel", cancel, filters=allowed))

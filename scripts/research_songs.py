@@ -49,7 +49,7 @@ def main():
                 "tuning": card.get("tuning"), "mood": card.get("mood"),
                 "album": card.get("album"), "year": card.get("year")}
         for f in kept:
-            rows.append({**base, "status": "kept", "fact": f["fact"], "source": f["source"]})
+            rows.append({**base, "status": "kept", "kind": f.get("kind"), "fact": f["fact"], "source": f["source"]})
         for d in dropped:
             rows.append({**base, "status": f"dropped:{d['why']}", "fact": d["fact"]})
         if not kept and not dropped:
@@ -63,7 +63,7 @@ def main():
           + (f" ({totals['dropped'] / all_facts:.0%} of what the model returned)" if all_facts else ""))
 
     out = output_path(f"research_{artist_id}_{datetime.now():%Y%m%d-%H%M}.csv")
-    fields = ["song", "artist", "status", "fact", "source", "bassist", "tuning", "mood", "album", "year"]
+    fields = ["song", "artist", "status", "kind", "fact", "source", "bassist", "tuning", "mood", "album", "year"]
     with open(out, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         w.writeheader()
