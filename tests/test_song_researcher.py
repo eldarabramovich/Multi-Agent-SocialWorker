@@ -32,7 +32,7 @@ def clean(*facts):
 def test_fact_with_invented_source_is_dropped():
     card = clean(fact("The song stops at 8:11.", source="https://made-up.example"))
     assert card["facts"] == []
-    assert card["dropped"][0]["why"] == "source_not_searched"
+    assert [d["why"] for d in card["dropped"]] == ["source_not_searched"]
 
 
 def test_apostrophe_is_not_a_quote():
@@ -43,7 +43,7 @@ def test_apostrophe_is_not_a_quote():
 
 def test_long_quote_is_dropped_as_likely_lyrics():
     card = clean(fact('The chorus goes "this is a long lyric line".'))
-    assert card["dropped"][0]["why"] == "long_quote"
+    assert [d["why"] for d in card["dropped"]] == ["long_quote"]
 
 
 @pytest.mark.parametrize("text", [
@@ -53,7 +53,9 @@ def test_long_quote_is_dropped_as_likely_lyrics():
 ])
 def test_release_info_is_dropped(text):
     card = clean(fact(text))
-    assert card["dropped"][0]["why"] == "release_info"
+    # משווים את כל הרשימה, לא את [0]: אם שום דבר לא נזרק, ההודעה תהיה "[] == ['release_info']"
+    # ולא IndexError שמסתיר מה קרה
+    assert [d["why"] for d in card["dropped"]] == ["release_info"]
 
 
 def test_bass_facts_come_first():
@@ -90,7 +92,7 @@ def test_research_song_keeps_only_searched_sources(monkeypatch):
     card = researcher.research_song("Pull Me Under", "Dream Theater")
 
     assert [f["fact"] for f in card["facts"]] == ["The song stops abruptly at 8:11."]
-    assert card["dropped"][0]["why"] == "source_not_searched"
+    assert [d["why"] for d in card["dropped"]] == ["source_not_searched"]
 
 
 def test_invalid_json_returns_none_and_saves_the_raw_answer(monkeypatch, tmp_path):
