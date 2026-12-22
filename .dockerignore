@@ -1,0 +1,21 @@
+# מה שלא נכנס ל-image. כמו .gitignore, אבל ל-Docker.
+# סודות: מגיעים בזמן ריצה מ-.env דרך compose, אף פעם לא בתוך ה-image
+.env
+.env.*
+!.env.example
+
+# הנתונים מחוברים מבחוץ כ-volume: ככה הם שורדים מחיקה ובנייה מחדש של הקונטיינר
+data/
+outputs/
+
+# לא נחוץ להרצה
+.git/
+.github/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.zip
+*.db
+*.db-shm
+*.db-wal

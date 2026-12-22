@@ -1,0 +1,31 @@
+# שני שירותים מאותו image: הבוט והדשבורד.
+# הרצה: docker compose up -d --build     לוגים: docker compose logs -f bot
+services:
+  bot:
+    build: .
+    image: bandmate:latest
+    command: ["python", "-m", "bot.main"]
+    env_file: .env                 # הסודות נקראים מ-.env בזמן ריצה, לא נכנסים ל-image
+    environment:
+      DEFAULT_ARTIST: ${DEFAULT_ARTIST:-eldar}
+    volumes:
+      - ./data:/app/data           # מסד הנתונים וקבצי האמנים: נשארים במחשב, לא בקונטיינר
+      - ./outputs:/app/outputs
+    restart: unless-stopped        # אם הבוט קורס או השרת עולה מחדש, Docker מרים אותו שוב
+
+  dashboard:
+    image: bandmate:latest         # אותו image שהבוט בנה, בלי לבנות פעמיים
+    depends_on: [bot]
+    command: ["streamlit", "run", "dashboard/app.py",
+              "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "127.0.0.1:8501:8501"      # רק מהמחשב עצמו. בשרת ניכנס דרך מנהרת SSH, לא חשוף לכל האינטרנט
+    restart: unless-stopped
+    healthcheck:                   # Streamlit מספק כתובת בריאות. בלי curl ב-slim, אז בודקים עם פייתון
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

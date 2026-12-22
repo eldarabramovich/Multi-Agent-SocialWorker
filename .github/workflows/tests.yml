@@ -1,5 +1,6 @@
-# CI: בכל push ובכל pull request, GitHub מריץ את הטסטים על מחשב נקי.
-# ליד כל קומיט יופיע ✅ או ❌, וב-README אפשר להציג תג (badge) עם המצב.
+# CI: בכל push ובכל pull request, GitHub מריץ שלוש בדיקות על מחשב נקי.
+# lint וטסטים רצים במקביל. build רץ רק אם שניהם עברו (needs).
+# שם הקובץ נשאר tests.yml כדי שהתג (badge) ב-README ימשיך לעבוד.
 name: tests
 
 on:
@@ -7,10 +8,22 @@ on:
   pull_request:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Ruff
+        run: |
+          pip install ruff
+          make lint
+
   pytest:
     runs-on: ubuntu-latest          # מחשב לינוקס נקי, חדש בכל הרצה
-    timeout-minutes: 10             # אם משהו נתקע, לא מחכים לנצח
-
+    timeout-minutes: 10
     steps:
       - name: Get the code
         uses: actions/checkout@v4
@@ -18,16 +31,27 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.14"    # אותה גרסה כמו אצלך במחשב
+          python-version: "3.14"
           cache: pip                # שומר את החבילות בין הרצות: מהיר יותר
 
       - name: Install dependencies
-        run: pip install -r requirements.txt pytest
+        run: make install
 
       - name: Run tests
         env:
-          # מפתח מזויף בכוונה. הטסטים לא קוראים ל-API (יש mock), אבל core/agent_loop
-          # יוצר client של Anthropic כבר ב-import, ובלי מפתח הוא עלול ליפול לפני הטסט הראשון.
-          # המפתח האמיתי לא נכנס לכאן אף פעם: לא ב-YAML ולא ב-Secrets
+          # מפתח מזויף בכוונה. הטסטים לא קוראים ל-API (יש mock), אבל הסוכנים
+          # יוצרים client של Anthropic כבר ב-import. המפתח האמיתי לא נכנס לכאן אף פעם
           ANTHROPIC_API_KEY: test-key-not-real
-        run: python -m pytest -v
+        run: make test
+
+  build:
+    needs: [lint, pytest]           # לא בונים image מקוד שנכשל בבדיקות
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Docker image
+        run: docker build -t bandmate:ci .
+      - name: Smoke test
+        # בודק שה-image באמת רץ: כל החבילות מותקנות והקוד נטען בלי שגיאת import
+        run: docker run --rm -e ANTHROPIC_API_KEY=test-key-not-real bandmate:ci python -c "import pipeline, bot.main; print('image OK')"
