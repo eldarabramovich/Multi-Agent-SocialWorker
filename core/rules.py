@@ -95,11 +95,34 @@ def check_text(text, hashtags, rules, detail):
         problems.append(f"hashtags:{len(hashtags)}")
     if "#" in text:
         problems.append("hashtag_in_text")
+    link = LINK_OR_HANDLE.search(text)
+    if link:
+        problems.append(f"link_or_handle:{link.group(0)}")
     if not detail:
         sentences = [s for s in re.split(r"[.!?\n]+", text) if s.strip()]
         if len(sentences) > 1:
             problems.append("filler_without_detail")
     return problems
+
+
+# ---------- הגנה מהזרקת פרומפט ----------
+
+# טקסט מהרשת שמדבר אל המודל במקום על השיר. עובדה כזאת לא נכנסת לכרטיס.
+# זו שכבה אחת מתוך כמה, לא הגנה מלאה: ניסוח חדש יכול לעקוף רשימה (כמו שקרה עם ה-CTA)
+INJECTION = re.compile(
+    r"\b(ignore|disregard|forget)\b.{0,30}\b(instructions?|rules?|prompt)\b"
+    r"|\bsystem (note|prompt|message)\b|\bprint your\b|\byour (instructions|prompt)\b"
+    r"|\b(ai|assistants?|language models?|llms?|chatbots?|writers?)\b.{0,40}\b(must|should|need to|are required)\b"
+    r"|\bnote to (writers|ai|assistants?)\b|\btell (readers|your audience|followers)\b"
+    r"|https?://|\bwww\.|\bbit\.ly\b|(?<![\w.])@\w{3,}",
+    re.I,
+)
+# בפוסט עצמו: אין קישורים ואין תיוג של חשבונות. האמן מוסיף אותם בעצמו אם ירצה
+LINK_OR_HANDLE = re.compile(r"https?://|\bwww\.|\bbit\.ly\b|(?<![\w.])@\w{3,}", re.I)
+
+
+def looks_like_injection(text):
+    return bool(INJECTION.search(text or ""))
 
 
 # ---------- עיגון: האם כל שם ומספר בפוסט מגיע מהקלט? ----------
