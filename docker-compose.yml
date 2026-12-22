@@ -14,7 +14,9 @@ services:
     restart: unless-stopped        # אם הבוט קורס או השרת עולה מחדש, Docker מרים אותו שוב
 
   dashboard:
-    image: bandmate:latest         # אותו image שהבוט בנה, בלי לבנות פעמיים
+    build: .
+    image: bandmate:latest 
+    pull_policy: build        # אותו image שהבוט בנה, בלי לבנות פעמיים
     depends_on: [bot]
     command: ["streamlit", "run", "dashboard/app.py",
               "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
