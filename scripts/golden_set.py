@@ -98,6 +98,8 @@ def run(artist_id, mode=None, model=None):
     print(f"memory mode: {mode}" + (f" · model: {model}" if model else ""))
     rejected = rejected_texts(artist_id)
     expected_styles = sorted(styles_for(artist_id))
+    from core.artists import load_artist
+    artist_genre = load_artist(artist_id).get("genre", "")
 
     rows, broken = [], Counter()
     total_cost = 0.0
@@ -134,7 +136,9 @@ def run(artist_id, mode=None, model=None):
                 broken[p.split(":")[0]] += 1
             # עיגון: נמדד בנפרד ולא נכנס ל-Passed. קודם בודקים כמה מהאזעקות אמיתיות (precision),
             # ורק אם הבודק מדויק מספיק הופכים אותו לכלל שנאכף בבוט
-            claims = ungrounded(v["text"], [song])
+            # מקורות: הנושא (כולל הפרט או העובדה) והז'אנר של האמן. בהרצה הראשונה "5" מ-"5-string"
+            # סומן, אבל הוא הגיע מה-genre ב-artist.json: לא המצאה, אלא מידע מהפרופיל
+            claims = ungrounded(v["text"], [song, artist_genre])
             rows.append({"case": i, "style": v["style"], "passed": not problems,
                          "problems": " | ".join(problems), "text": v["text"],
                          "ungrounded": " | ".join(claims)})
