@@ -148,3 +148,22 @@ def test_links_and_handles_never_go_in_a_post():
     assert check_text("Follow me at @ldbass37", [], RULES, detail=True) == ["link_or_handle:@ldbass37"]
     # כתובת מייל היא לא תיוג
     assert check_text("Write to me at bass@mail.com", [], RULES, detail=True) == []
+
+
+@pytest.mark.parametrize("text", [
+    # 4 אזעקות שווא מהמדידה של 22.12. כל אחת היא באג בבודק, לא המצאה של המודל
+    "In Circle With Me the verse riff is only bass.",           # מילה ראשונה של משפט בתוך שם
+    "So I sat down on it. 👑\nBig royal title.",               # שורה חדשה אחרי אימוג'י
+    "every time.\nSo I made sure you get it clean.",            # "So I" בתחילת שורה
+    "it never gets old 🤘\nDid what had to be done for you.",   # תחילת שורה אחרי אימוג'י
+])
+def test_sentence_starts_are_not_claims(text):
+    topic = "קאבר בס ל-Circle With Me של Spiritbox"
+    assert ungrounded(text, [topic]) == []
+
+
+def test_ungrounded_translation_blind_spot():
+    # מגבלה ידועה: הפרט בעברית ("הביצים השחורות") והפוסט באנגלית ("Black Eggs").
+    # זו אזעקת שווא, כי האמן כן אמר את זה, אבל הבודק משווה מחרוזות ולא משמעות
+    topic = "קאבר בס ל-Nightmare של Avenged Sevenfold\nמה האמן אמר: הביצים השחורות"
+    assert ungrounded("We played it in the band, the Black Eggs.", [topic]) == ["Black Eggs"]

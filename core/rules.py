@@ -152,10 +152,15 @@ def ungrounded(text, sources):
     for match in NAME.finditer(text):
         phrase = match.group(0).strip()
         words = [w for w in re.split(r"\s+", phrase) if w]
-        before = text[: match.start()].rstrip()
-        at_sentence_start = not before or before[-1] in ".!?\n:"
-        if at_sentence_start and len(words) == 1:
-            continue  # אות גדולה של תחילת משפט, לא שם
+        before = text[: match.start()].rstrip(" \t")
+        # תחילת משפט: אחרי נקודה, שורה חדשה, או סימן שאינו אות (אימוג'י). בהרצה של Sonnet,
+        # "👑\nBig royal title" ו-"\nDid what had to be done" סומנו כשמות בגלל זה
+        at_sentence_start = not before or not before[-1].isalnum() and before[-1] not in ",;'’\""
+        if at_sentence_start:
+            # המילה הראשונה גדולה בגלל תחילת המשפט, לא בגלל שהיא שם ("In Circle With Me", "So I made")
+            words = words[1:]
+            if not words:
+                continue
         claims = [w for w in words
                   if w.lower().strip("'’") not in COMMON_CAPS and not re.match(r"I(['’]\w+)?$", w)
                   and w.lower() not in {"of", "the", "and", "for", "my", "a"}]
