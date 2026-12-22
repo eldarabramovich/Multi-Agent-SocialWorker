@@ -9,7 +9,7 @@ import pytest
 
 from core.rules import (
     DETAIL_MARK, FACT_MARK, READY_MARK,
-    artist_words, check_text, credit_line, has_detail, ready_post,
+    artist_words, check_text, credit_line, has_detail, ready_post, ungrounded,
 )
 
 BARE = "קאבר בס ל-Pull Me Under של Dream Theater"
@@ -95,3 +95,28 @@ def test_banned_text_is_caught(text, expected):
 ])
 def test_clean_text_passes(text):
     assert check_text(text, [], RULES, detail=True) == []
+
+
+# ---------- ungrounded: בודק הזיות בקוד ----------
+
+FACT_TOPIC = f"{BARE}\n{FACT_MARK} The song stops abruptly mid-note at the 8:11 mark."
+
+
+@pytest.mark.parametrize("text, expected", [
+    # הכל מגיע מהקלט: שם השיר, הלהקה, והמספר מהעובדה
+    ("Pull Me Under by Dream Theater. It stops mid-note at 8:11.", []),
+    # שם ושנה שלא נאמרו בשום מקום: המצאה, גם אם הם נכונים בעולם
+    ("John Myung recorded it in 1992.", ["1992", "John Myung"]),
+    ("Dream Theater nailed it, and Images and Words is a classic.", ["Images and Words"]),
+    ("The album came out when I was in high school, back in 2008.", ["2008"]),
+    # לא טענות: אות גדולה של תחילת משפט, I'd, ומילים מוזיקליות כלליות
+    ("Playing the low end here. I'd play the Intro again.", []),
+])
+def test_ungrounded_claims(text, expected):
+    assert ungrounded(text, [FACT_TOPIC]) == expected
+
+
+def test_ungrounded_known_blind_spot():
+    # מגבלה ידועה, נבדקת כדי שלא תשתנה בלי שנשים לב: מילה בודדת בתחילת משפט לא נבדקת,
+    # אז שם של שיר אחר שפותח משפט עובר. המחיר של לא לסמן כל "Playing" ו-"Heavy"
+    assert ungrounded("Nocturne opens on a pulsing pattern.", [FACT_TOPIC]) == []
