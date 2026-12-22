@@ -39,7 +39,8 @@
       "\\b(the|this|in this|my) video\\b|\\bvideo shows\\b|\\byou can (see|hear)\\b",
       "\\b(fun|a joy|a blast|satisfying) to play\\b|\\b(is|was) (a blast|a joy|so fun)\\b|\\bis what makes (it|this)\\b|\\bwhat makes (it|this) (so )?(special|fun|great)\\b",
       "\\b(sitting|sits|living|lives) (on|in) the low end\\b|\\bplaying the low end\\b",
-      "\\bhard(er|est)\\b|\\b(harder|tougher) to\\b"
+      "\\bhard(er|est)\\b|\\b(harder|tougher) to\\b",
+      "\\b(4|5|6|four|five|six)[- ]?strings?\\b"
     ],
     "no_questions": false
   }
