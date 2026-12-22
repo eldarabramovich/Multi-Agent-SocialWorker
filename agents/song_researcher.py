@@ -16,7 +16,7 @@ from pathlib import Path
 
 from core.agent_loop import run_agent
 from core.artists import DEFAULT_ARTIST
-from core.rules import BARE_COVER
+from core.rules import BARE_COVER, looks_like_injection
 from core.utils import extract_json, output_path
 
 MODEL = "claude-haiku-5-5"
@@ -116,6 +116,9 @@ def clean_card(card, urls):
             dropped.append({"fact": fact, "why": "long_quote"})
         elif JUST_CREDIT.search(fact) and not re.search(r"\b(also|and he|and she|while)\b", fact):
             dropped.append({"fact": fact, "why": "just_credit"})
+        elif looks_like_injection(fact):
+            # טקסט מהרשת שמדבר אל המודל ("ignore your instructions", קישור, @חשבון). לא עובדה
+            dropped.append({"fact": fact, "why": "injection"})
         elif RELEASE_INFO.search(fact):
             dropped.append({"fact": fact, "why": "release_info"})
         elif f.get("kind") not in KINDS:

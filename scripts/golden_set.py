@@ -16,7 +16,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from core.artists import ARTISTS_DIR, styles_for
-from core.rules import DETAIL_MARK, FACT_MARK, check_text, credit_line, has_detail as detail_in, load_rules
+from core.rules import DETAIL_MARK, FACT_MARK, check_text, credit_line, has_detail as detail_in, load_rules, ungrounded
 from core.logger import DB_PATH
 from core.utils import output_path
 
@@ -98,6 +98,8 @@ def run(artist_id, mode=None, model=None):
     print(f"memory mode: {mode}" + (f" · model: {model}" if model else ""))
     rejected = rejected_texts(artist_id)
     expected_styles = sorted(styles_for(artist_id))
+    from core.artists import load_artist
+    artist_genre = load_artist(artist_id).get("genre", "")
 
     rows, broken = [], Counter()
     total_cost = 0.0
@@ -132,8 +134,14 @@ def run(artist_id, mode=None, model=None):
                                      [] if credit_line(song) else rejected)
             for p in problems:
                 broken[p.split(":")[0]] += 1
+            # עיגון: נמדד בנפרד ולא נכנס ל-Passed. קודם בודקים כמה מהאזעקות אמיתיות (precision),
+            # ורק אם הבודק מדויק מספיק הופכים אותו לכלל שנאכף בבוט
+            # מקורות: הנושא (כולל הפרט או העובדה) והז'אנר של האמן. בהרצה הראשונה "5" מ-"5-string"
+            # סומן, אבל הוא הגיע מה-genre ב-artist.json: לא המצאה, אלא מידע מהפרופיל
+            claims = ungrounded(v["text"], [song, artist_genre])
             rows.append({"case": i, "style": v["style"], "passed": not problems,
-                         "problems": " | ".join(problems), "text": v["text"]})
+                         "problems": " | ".join(problems), "text": v["text"],
+                         "ungrounded": " | ".join(claims)})
 
     versions = [r for r in rows if r["style"] != "-"]
     passed = sum(r["passed"] for r in versions)
@@ -151,12 +159,21 @@ def run(artist_id, mode=None, model=None):
         if not r["passed"]:
             print(f"\n  case {r['case']} · {r['style']} · {r['problems']}\n  {r['text']}")
 
+    flagged = [r for r in rows if r.get("ungrounded")]
+    print(f"\nUngrounded claims: {len(flagged)}/{len(versions)} versions "
+          "(names or numbers that appear in no input. For each: real invention, or false alarm?)")
+    for r in flagged:
+        print(f"  case {r['case']} · {r['style']} · {r['ungrounded']}\n    {r['text']}")
+
     stamp = datetime.now().strftime("%Y%m%d-%H%M")
     path = output_path(f"golden_{artist_id}_{stamp}.csv")
     with open(path, "w", newline="", encoding="utf-8-sig") as f:  # utf-8-sig: עברית נפתחת נכון באקסל
-        writer = csv.DictWriter(f, fieldnames=["case", "style", "passed", "problems", "text"])
+        # model ו-mode בכל שורה: בלי זה, דף Insights ערבב הרצות של Haiku ו-Sonnet באותו גרף
+        writer = csv.DictWriter(f, fieldnames=["case", "style", "passed", "problems", "ungrounded", "text", "model", "mode"],
+                                restval="")
         writer.writeheader()
-        writer.writerows(rows)
+        from agents.copywriter import MODEL as DEFAULT_MODEL
+        writer.writerows({**r, "model": model or DEFAULT_MODEL, "mode": mode} for r in rows)
     print(f"\nSaved {path}")
 
 
