@@ -130,6 +130,9 @@ def approval_over_time(first, window=10):
     """אחוז האישור בפעם הראשונה, כממוצע נע על 10 ההרצות האחרונות.
     ממוצע נע ולא לפי יום: יש ימים עם 15 הרצות וימים בלי אף אחת"""
     df = first.sort_values("started_at").reset_index(drop=True)
+    # ציר X לפי מספר הרצה ולא לפי זמן: לפי זמן, ימים בלי הרצות נמתחו לקווים ישרים ארוכים,
+    # והרצות שקרו באותה דקה יצרו קפיצות אנכיות
+    df["run"] = df.index + 1
     df["approval_pct"] = df["first_approved"].rolling(window, min_periods=window).mean() * 100
     return df.dropna(subset=["approval_pct"])
 
@@ -156,6 +159,14 @@ def golden_history(outputs_dir="outputs"):
         except (ValueError, pd.errors.ParserError):
             continue  # קובץ עם שם או תוכן לא צפוי: מדלגים, לא מפילים את הדף
         passed = df["passed"].astype(str).str.lower().isin(["true", "1"]).sum()
-        rows.append({"run_at": when, "passed": int(passed), "total": len(df),
-                     "pass_pct": round(100 * passed / max(len(df), 1), 1)})
-    return pd.DataFrame(rows, columns=["run_at", "passed", "total", "pass_pct"])
+        # קבצים ישנים לא שמרו את המודל: כולם רצו עם Haiku
+        model = df["model"].iloc[0] if "model" in df.columns and len(df) else "claude-haiku-5-5"
+        rows.append({"run_at": when, "model": model.replace("claude-", ""), "passed": int(passed),
+                     "total": len(df), "pass_pct": round(100 * passed / max(len(df), 1), 1)})
+    return pd.DataFrame(rows, columns=["run_at", "model", "passed", "total", "pass_pct"])
+
+
+def pipeline_cost(calls, runs):
+    """עלות של פוסטים אמיתיים בלבד. בלי זה נכנסו גם הרצות של סט הבדיקות, Sonnet והזיקוק,
+    ו"עלות לפוסט" יצאה פי 10 מהמציאות"""
+    return calls[calls["run_id"].isin(runs["run_id"])]["cost_usd"].sum()

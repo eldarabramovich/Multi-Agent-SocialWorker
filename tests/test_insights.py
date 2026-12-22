@@ -5,6 +5,7 @@
 import json
 
 import pandas as pd
+import pytest
 
 from dashboard import queries as q
 
@@ -52,3 +53,20 @@ def test_critic_vs_artist_splits_by_the_critics_verdict():
     assert table.loc["critic approved", "runs"] == 2
     assert table.loc["critic approved", "artist approved"] == "50%"
     assert table.loc["critic flagged", "artist approved"] == "100%"
+
+
+def test_cost_per_post_ignores_test_set_and_experiments():
+    # הבאג שנמצא בדשבורד: עלות של הרצות Sonnet וסט הבדיקות נספרה כעלות של פוסטים
+    runs = pd.DataFrame([run(0, ["approved"])])
+    calls = pd.DataFrame({"run_id": ["r0", "r0", "golden-123", None], "cost_usd": [0.002, 0.001, 0.237, 0.001]})
+    assert q.pipeline_cost(calls, runs) == pytest.approx(0.003)
+
+
+def test_old_golden_files_without_a_model_count_as_haiku(tmp_path):
+    pd.DataFrame({"case": [1], "style": ["a"], "passed": [True], "problems": [""], "text": [""]}).to_csv(
+        tmp_path / "golden_eldar_20261218-1404.csv", index=False, encoding="utf-8-sig")
+    pd.DataFrame({"case": [1], "style": ["a"], "passed": [False], "problems": [""], "text": [""],
+                  "model": ["claude-sonnet-5-5"], "mode": ["recent"]}).to_csv(
+        tmp_path / "golden_eldar_20261222-0855.csv", index=False, encoding="utf-8-sig")
+    history = q.golden_history(tmp_path)
+    assert history["model"].tolist() == ["haiku-5-5", "sonnet-5-5"]

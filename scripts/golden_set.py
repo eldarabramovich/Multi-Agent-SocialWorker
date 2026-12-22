@@ -154,9 +154,11 @@ def run(artist_id, mode=None, model=None):
     stamp = datetime.now().strftime("%Y%m%d-%H%M")
     path = output_path(f"golden_{artist_id}_{stamp}.csv")
     with open(path, "w", newline="", encoding="utf-8-sig") as f:  # utf-8-sig: עברית נפתחת נכון באקסל
-        writer = csv.DictWriter(f, fieldnames=["case", "style", "passed", "problems", "text"])
+        # model ו-mode בכל שורה: בלי זה, דף Insights ערבב הרצות של Haiku ו-Sonnet באותו גרף
+        writer = csv.DictWriter(f, fieldnames=["case", "style", "passed", "problems", "text", "model", "mode"])
         writer.writeheader()
-        writer.writerows(rows)
+        from agents.copywriter import MODEL as DEFAULT_MODEL
+        writer.writerows({**r, "model": model or DEFAULT_MODEL, "mode": mode} for r in rows)
     print(f"\nSaved {path}")
 
 
