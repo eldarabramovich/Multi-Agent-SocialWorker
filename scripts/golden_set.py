@@ -7,13 +7,11 @@
 #   python -m scripts.golden_set run eldar       מריץ את הקופירייטר על כל הסט ובודק (בערך 1-2 סנט לנושא)
 import csv
 import json
-import re
 import sqlite3
 import sys
 from collections import Counter
 from datetime import datetime
 from difflib import SequenceMatcher
-from pathlib import Path
 
 from core.artists import ARTISTS_DIR, styles_for
 from core.rules import DETAIL_MARK, FACT_MARK, check_text, credit_line, has_detail as detail_in, load_rules, ungrounded
@@ -57,7 +55,7 @@ def add_facts(artist_id, count=3):
             (artist_id, f"%{FACT_MARK}%"))]
     new = [s for s in dict.fromkeys(songs) if s not in existing][:count]
     if not new:
-        print(f"No new researched-fact topics found. Do a /practice with 🔎 first.")
+        print("No new researched-fact topics found. Do a /practice with 🔎 first.")
         return
     data["cases"].extend({"song": s} for s in new)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")

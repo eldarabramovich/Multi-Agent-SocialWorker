@@ -14,7 +14,7 @@ from core.logger import new_run_id, start_run, finish_run, save_human_decision, 
 from core.notify import send_alert
 from core.utils import output_path
 from agents.researcher import get_research
-from agents.copywriter import write_post, write_post_checked
+from agents.copywriter import write_post_checked
 from core.rules import DETAIL_MARK, credit_line
 from core.artists import DEFAULT_ARTIST, load_artist
 from agents.critic import review
