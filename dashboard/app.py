@@ -49,7 +49,10 @@ s = q.summary(runs, calls)
 fmt = lambda v, pattern: "-" if v is None else pattern.format(v)
 c1, c2, c3, c4, c5 = st.columns(5)
 c1.metric("Runs", s["runs"])
-c2.metric("Approved by critic", fmt(s["approved_pct"], "{:.0f}%"))
+# המבקר לא מנבא את האמן (ראה Insights), אז המדד הראשי הוא מה שהאמן אישר בפעם הראשונה
+first = q.first_decisions(runs)
+c2.metric("Approved by artist (1st version)",
+          "-" if first.empty else f"{first['first_approved'].mean():.0%}")
 c3.metric("Total cost", f"${s['total_cost']:.3f}")
 c4.metric("Avg cost per run", fmt(s["avg_run_cost"], "${:.3f}"))
 c5.metric("Failed calls", fmt(s["failed_calls_pct"], "{:.1f}%"))

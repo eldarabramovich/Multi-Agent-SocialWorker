@@ -96,3 +96,66 @@ def run_details(runs, run_id):
     # pandas הופך את ה-NULL ל-NaN, ו-NaN הוא float "אמיתי": אותה מלכודת כמו בשלב 3.5
     result = json.loads(row["result_json"]) if isinstance(row["result_json"], str) else None
     return row, result
+
+
+# ---------- Insights: המספרים שמראים אם המערכת משתפרת ----------
+
+def first_decisions(runs):
+    """לכל הרצה: מה האמן החליט על הגרסה הראשונה שראה, ומה המבקר חשב עליה.
+    "אושר בפעם הראשונה" הוא המדד שבאמת חשוב: פוסט שנשמע כמו האמן בלי סבבים.
+    critic_average ו-critic_approved נשמרים מ-17 בדצמבר, בהרצות ישנות הם ריקים"""
+    rows = []
+    for _, r in runs.iterrows():
+        if not isinstance(r["human_decision"], str):
+            continue  # עוד לא הוחלט
+        final = json.loads(r["human_decision"])
+        if final.get("excluded"):
+            continue  # סומן כטעות ב-/forget
+        result = json.loads(r["result_json"]) if isinstance(r["result_json"], str) else None
+        history = (result or {}).get("human_history") or [final]
+        first = history[0]
+        rows.append({
+            "run_id": r["run_id"],
+            "started_at": r["started_at"],
+            "first": first.get("decision"),
+            "first_approved": first.get("decision") in ("approved",),
+            "critic_average": first.get("critic_average"),
+            "critic_approved": first.get("critic_approved"),
+        })
+    return pd.DataFrame(rows, columns=["run_id", "started_at", "first", "first_approved",
+                                       "critic_average", "critic_approved"])
+
+
+def approval_over_time(first, window=10):
+    """אחוז האישור בפעם הראשונה, כממוצע נע על 10 ההרצות האחרונות.
+    ממוצע נע ולא לפי יום: יש ימים עם 15 הרצות וימים בלי אף אחת"""
+    df = first.sort_values("started_at").reset_index(drop=True)
+    df["approval_pct"] = df["first_approved"].rolling(window, min_periods=window).mean() * 100
+    return df.dropna(subset=["approval_pct"])
+
+
+def critic_vs_artist(first):
+    """כיול המבקר: כשהמבקר אישר או סימן, כמה פעמים האמן אישר? אם שני המספרים קרובים,
+    הציון של המבקר לא מנבא את האמן"""
+    df = first.dropna(subset=["critic_approved"])
+    if df.empty:
+        return df
+    out = df.groupby("critic_approved")["first_approved"].agg(["count", "mean"]).reset_index()
+    out["critic"] = out["critic_approved"].map({True: "critic approved", False: "critic flagged"})
+    out["artist approved"] = (out["mean"] * 100).round(0).astype(int).astype(str) + "%"
+    return out.rename(columns={"count": "runs"})[["critic", "runs", "artist approved"]]
+
+
+def golden_history(outputs_dir="outputs"):
+    """תוצאות סט הבדיקות לאורך זמן, מקובצי ה-CSV שכל הרצה של golden_set שומרת"""
+    rows = []
+    for path in sorted(Path(outputs_dir).glob("golden_*_*.csv")):
+        try:
+            when = datetime.strptime(path.stem.rsplit("_", 1)[1], "%Y%m%d-%H%M")
+            df = pd.read_csv(path, encoding="utf-8-sig")
+        except (ValueError, pd.errors.ParserError):
+            continue  # קובץ עם שם או תוכן לא צפוי: מדלגים, לא מפילים את הדף
+        passed = df["passed"].astype(str).str.lower().isin(["true", "1"]).sum()
+        rows.append({"run_at": when, "passed": int(passed), "total": len(df),
+                     "pass_pct": round(100 * passed / max(len(df), 1), 1)})
+    return pd.DataFrame(rows, columns=["run_at", "passed", "total", "pass_pct"])

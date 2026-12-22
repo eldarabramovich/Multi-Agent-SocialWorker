@@ -3,8 +3,10 @@ import html
 
 import streamlit as st
 
-# dir="rtl" לבד הופך את סדר המילים, אבל Streamlit מיישר לשמאל. צריך גם text-align
-RTL = 'dir="rtl" style="text-align:right"'
+# dir="auto": הדפדפן מחליט לפי האות החזקה הראשונה. עברית מימין לשמאל, אנגלית משמאל לימין.
+# קודם היה dir="rtl" קבוע, והפוסטים באנגלית הוצגו הפוכים: נקודה בהתחלה, יישור לימין.
+# text-align:start מיישר לפי הכיוון שנבחר
+RTL = 'dir="auto" style="text-align:start"'
 
 
 def rtl(text):
@@ -31,7 +33,7 @@ def render_versions(drafts, critique=None):
             rtl(version["text"])
             if v:
                 st.markdown(
-                    '<div dir="rtl" style="text-align:right; opacity:0.7; margin-top:0.8em; '
+                    '<div dir="auto" style="text-align:start; opacity:0.7; margin-top:0.8em; '
                     'border-right:3px solid gray; padding-right:0.6em">'
                     f'<b>המבקר:</b> {html.escape(v["feedback"])}</div>',
                     unsafe_allow_html=True,
