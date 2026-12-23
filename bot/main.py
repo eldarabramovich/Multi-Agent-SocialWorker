@@ -57,6 +57,10 @@ SCHEDULER_EVERY_SECONDS = 60
 # המצבים של השיחה. כמו צמתים בגרף: הבוט תמיד יודע באיזה שלב הוא נמצא
 ASK_TOPIC, ASK_DETAILS, ASK_REF = range(3)
 
+# הרצות שהתחילו מ-/practice. בסוף שלהן מופיע "עוד פוסט אימון", ובסוף /new לא.
+# בזיכרון בלבד: אחרי הפעלה מחדש של הבוט, הרצה ישנה תסתיים בלי הכפתור, וזה בסדר
+PRACTICE_RUNS = set()
+
 # כמה כיתובים מסומנים ✅ צריך לפני שבונים RAG
 REF_GOAL = 20
 # יעדי האימון מ"המיקוד עכשיו" במפת הפיתוח
@@ -135,10 +139,14 @@ async def show_outcome(message, event, data):
         text = f"✏️ הגרסה שלך נשמרה · {cost}"
     else:
         text = f"❌ נדחה {MAX_HUMAN_ROUNDS + 1} פעמים, ההרצה נסגרה · {cost}"
-    # ההרצה נגמרה, אבל האימון לא: כפתור אחד לפוסט הבא
-    await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[
-        InlineKeyboardButton("🔁 עוד פוסט אימון", callback_data="practice:next")
-    ]]))
+    if run_id in PRACTICE_RUNS:
+        # ההרצה נגמרה, אבל האימון לא: כפתור אחד לפוסט הבא
+        await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton("🔁 עוד פוסט אימון", callback_data="practice:next")
+        ]]))
+    else:
+        # פוסט אמיתי (/new): בלי כפתור אימון. הבאג: אחרי /new הופיע "עוד פוסט אימון"
+        await message.reply_text(f"{text}\n\nלפוסט נוסף: /new")
 
 
 # ---------- הרצה והמשך ----------
@@ -147,8 +155,9 @@ async def run_new(update: Update, context: ContextTypes.DEFAULT_TYPE, song: str)
     await start_pipeline(update.message, update.effective_chat.id, song)
 
 
-async def start_pipeline(message, chat_id, song):
-    """מריץ הרצה חדשה. מקבל message ו-chat_id ולא update, כדי שגם כפתור יוכל להפעיל אותה"""
+async def start_pipeline(message, chat_id, song, practice=False):
+    """מריץ הרצה חדשה. מקבל message ו-chat_id ולא update, כדי שגם כפתור יוכל להפעיל אותה.
+    practice=True: הרצה של /practice, ואז בסוף מופיע הכפתור של עוד פוסט אימון"""
     await message.reply_text("מריץ את הסוכנים 🎤 זה לוקח בערך חצי דקה עד דקה...")
     log.info(f"New run for chat_id={chat_id}, artist={artist_for_chat(chat_id) or DEFAULT_ARTIST}")
     try:
@@ -162,6 +171,8 @@ async def start_pipeline(message, chat_id, song):
         log.exception("Pipeline failed")
         await message.reply_text(f"❌ ההרצה נכשלה: {type(e).__name__}")
         return
+    if practice:
+        PRACTICE_RUNS.add(data["run_id"])
     await show_outcome(message, event, data)
 
 
@@ -658,7 +669,7 @@ async def practice_with_details(update: Update, context: ContextTypes.DEFAULT_TY
     # השאלה נכנסת יחד עם התשובה: "Drop C" לבד לא אומר כלום, "על השאלה: באיזה כיוון ניגנת?" כן
     asked = f" (על השאלה: {question})" if question else ""
     await start_pipeline(update.message, update.effective_chat.id,
-                         f"{topic}\nמה האמן אמר{asked}: {update.message.text.strip()}")
+                         f"{topic}\nמה האמן אמר{asked}: {update.message.text.strip()}", practice=True)
 
 
 async def on_practice_answer_kind(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -679,7 +690,7 @@ async def on_practice_answer_kind(update: Update, context: ContextTypes.DEFAULT_
         question = context.user_data.get("practice_question")
         asked = f" (על השאלה: {question})" if question else ""
         song = f"{topic}\nמה האמן אמר{asked}: {answer}"
-    await start_pipeline(query.message, update.effective_chat.id, song)
+    await start_pipeline(query.message, update.effective_chat.id, song, practice=True)
 
 
 async def on_practice_go(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -692,7 +703,7 @@ async def on_practice_go(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if topic is None:
         await query.message.reply_text("לא מצאתי נושא. שלח /practice")
         return
-    await start_pipeline(query.message, update.effective_chat.id, topic)
+    await start_pipeline(query.message, update.effective_chat.id, topic, practice=True)
 
 
 async def on_practice_research(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -750,7 +761,8 @@ async def on_practice_fact(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if topic is None or not facts or index >= len(facts):
         await query.message.reply_text("לא מצאתי את העובדה. שלח /practice")
         return
-    await start_pipeline(query.message, update.effective_chat.id, f"{topic}\n{FACT_MARK} {facts[index]['fact']}")
+    await start_pipeline(query.message, update.effective_chat.id, f"{topic}\n{FACT_MARK} {facts[index]['fact']}",
+                         practice=True)
 
 
 async def practice(update: Update, context: ContextTypes.DEFAULT_TYPE):
