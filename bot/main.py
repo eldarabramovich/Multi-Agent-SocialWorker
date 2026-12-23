@@ -18,7 +18,7 @@ from telegram.ext import (
     filters,
 )
 
-from core.artists import ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, styles_for
+from core.artists import ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, questions_for, styles_for
 from core.memory import load_memory, training_progress
 from core.references import TAGS, add_reference, load_references, split_bulk, update_reference
 from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs
@@ -36,8 +36,9 @@ ALLOWED_CHAT_IDS = {
     int(x) for x in os.getenv("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",") if x.strip()
 }
 
-# תיאור קצר מזה כנראה חסר פרטים, ואז הסוכן ממציא
-MIN_WORDS = 10
+# רק הודעה כמעט ריקה ("ג'אם", "קאבר חדש") מקבלת שאלה. הסף היה 10, ועצר הודעה של 9 מילים
+# שהיה בה כל המידע. בשלב 6 זה יוחלף בזיהוי פרטים: שואלים רק על מה שבאמת חסר
+MIN_WORDS = 4
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -62,17 +63,8 @@ REF_GOAL = 20
 PRACTICE_GOAL = 30   # פוסטים שהחלטת עליהם
 STREAK_GOAL = 10     # פוסטים אחרונים ברצף בלי אף דחייה
 
-# שאלה מתחלפת לפני כל פוסט אימון. כל אחת מזמינה עובדה ספציפית שרק לאמן יש,
-# במקום תחושה כללית ("ריף עוצמתי"). עובדה ספציפית = פוסט מעניין בלי גימיקים
-PRACTICE_QUESTIONS = [
-    "מה שינית מהמקור?",
-    "באיזה כיוון ועם איזה סאונד ניגנת?",
-    "מה החלק שהבס עושה ואנשים לא שמים לב אליו?",
-    "מתי שמעת את השיר הזה לראשונה?",
-    "מה הרגע שאתה הכי אוהב בשיר?",
-    "איזה חלק מהשיר יש בסרטון?",
-    "מה היה הכי מאתגר טכנית לתפוס?",
-]
+# השאלות לפני פוסט אימון ואחרי /new קצר מגיעות מ-artist.json (questions_for).
+# שאלות הבס עברו ל-data/artists/eldar/artist.json, וברירת המחדל כללית לכל אמן
 
 # נושאים למצב אימון (/practice), אם לאמן אין קובץ practice_topics.txt משלו.
 # בכוונה בלי פרטים אישיים (איפה, עם איזה בס), כדי שהסוכן לא "ידע" דברים לא נכונים.
@@ -401,9 +393,9 @@ async def got_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["topic"] = topic
 
     if len(topic.split()) < MIN_WORDS:
+        question = questions_for(current_artist(update.effective_chat.id))["detail"]
         await update.message.reply_text(
-            "תן לי עוד קצת פרטים, אחרת אני עלול להמציא 🙏\n"
-            "מתי? מי משתתף? למה זה חשוב לך?\n\n"
+            f"{question} 🙏\n\n"
             "/skip – להמשיך בלי פרטים"
         )
         return ASK_DETAILS
@@ -634,7 +626,8 @@ async def run_practice(message, context, chat_id, topic=None):
     context.user_data["practice_topic"] = topic
     # לא אותה שאלה פעמיים ברצף
     last = context.user_data.get("practice_question")
-    question = random.choice([q for q in PRACTICE_QUESTIONS if q != last])
+    questions = questions_for(artist_id)["practice"]
+    question = random.choice([q for q in questions if q != last] or questions)
     context.user_data["practice_question"] = question
     await message.reply_text(
         f"🎯 פוסט אימון: {topic}\n\n"

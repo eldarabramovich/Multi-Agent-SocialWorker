@@ -69,3 +69,27 @@ def instagram_credentials(artist_id):
     if not token or not ig_id:
         raise ArtistError(f"{names['token_env']} or {names['user_env']} missing in .env")
     return token, ig_id
+
+
+# ---------- שאלות לאמן ----------
+# שאלות שהבוט שואל, לפי אמן. ברירות המחדל כלליות, בלי הנחה על כלי או סוג תוכן:
+# הן מתאימות לזמר, לנגן ולמפיק. אמן יכול להחליף אותן ב-artist.json.
+DEFAULT_DETAIL_QUESTION = (
+    "רוצה להוסיף פרט אחד שרק אתה יודע? למשל מה עשית, באיזו טכניקה, או למה זה חשוב לך"
+)
+DEFAULT_PRACTICE_QUESTIONS = [
+    "מה הרגע שאתה הכי אוהב בזה?",
+    "מה עשית אחרת מהמקור?",
+    "מה היה הכי קשה לתפוס?",
+    "מתי שמעת את זה לראשונה?",
+    "איזה חלק יש בסרטון?",
+]
+
+
+def questions_for(artist_id):
+    """השאלות של האמן: detail (אחרי /new קצר מדי) ו-practice (לפני פוסט אימון)"""
+    config = load_artist(artist_id)
+    return {
+        "detail": config.get("detail_question") or DEFAULT_DETAIL_QUESTION,
+        "practice": config.get("practice_questions") or DEFAULT_PRACTICE_QUESTIONS,
+    }
