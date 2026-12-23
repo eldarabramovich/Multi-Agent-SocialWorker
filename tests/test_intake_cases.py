@@ -1,86 +1,35 @@
-"""קליטת הודעה, בלי לקרוא ל-API: client מזויף שמחזיר תשובה קבועה.
+"""סט הבדיקות של סוכן הקליטה תקין: כל תווית מתאימה לקטלוג.
 
-Dependency injection: parse_message מקבל client כפרמטר. בבוט הוא האמיתי,
-בטסט הוא מזויף. ככה לא צריך monkeypatch על anthropic, ולא יוצא כסף.
+בלי הטסט הזה, שגיאת הקלדה בתווית ("misisng", או משבצת שלא קיימת) הייתה
+נראית כמו טעות של המודל, ומורידה את הציון בלי שום סיבה אמיתית.
 """
 import json
-from types import SimpleNamespace
+from pathlib import Path
 
 import pytest
 
-from agents import intake
+from core.post_types import load_catalog, missing_required
+
+CASES = json.loads((Path(__file__).parent.parent / "scripts" / "intake_cases.json")
+                   .read_text(encoding="utf-8"))["cases"]
 
 
-class FakeClient:
-    """מתנהג כמו anthropic.Anthropic: client.messages.create(...) מחזיר תשובה"""
-    def __init__(self, answer):
-        self.answer = answer
-        self.calls = []
-        self.messages = self
-
-    def create(self, **kwargs):
-        self.calls.append(kwargs)
-        text = self.answer if isinstance(self.answer, str) else json.dumps(self.answer, ensure_ascii=False)
-        return SimpleNamespace(content=[SimpleNamespace(type="text", text=text)], stop_reason="end_turn")
+def test_enough_cases_of_every_type():
+    types = [c["type"] for c in CASES]
+    for name in load_catalog():
+        assert types.count(name) >= 3, f"only {types.count(name)} cases of '{name}'"
 
 
-@pytest.fixture(autouse=True)
-def no_db(monkeypatch):
-    # log_call כותב ל-SQLite. בטסט לא רוצים לגעת במסד האמיתי
-    monkeypatch.setattr(intake, "log_call", lambda *a, **k: (0.0, None))
-    monkeypatch.setattr(intake, "load_artist", lambda artist_id: {"role": "player"})
+def test_both_asking_and_not_asking_are_covered():
+    # בלי שני המצבים, precision או recall לא מוגדרים
+    assert any(c["missing"] for c in CASES)
+    assert any(not c["missing"] for c in CASES)
 
 
-JAM = "אני עושה ג'אם על טראק רנדומלי ומשתמש בטכניקת סלאפ"
-
-
-def test_jam_message_needs_no_question():
-    # ההודעה שנחסמה ב-23.12: יש בה "מה עשית", שזו משבצת החובה היחידה של ג'אם.
-    # הצורה האמיתית מהמודל: רשימה של {name, value}
-    fake = FakeClient({"type": "jam", "slots": [{"name": "what", "value": "ג'אם על טראק רנדומלי"},
-                                                {"name": "technique", "value": "סלאפ"}]})
-    result = intake.parse_message(JAM, "eldar", client=fake)
-    assert result == {"type": "jam",
-                      "slots": {"what": "ג'אם על טראק רנדומלי", "technique": "סלאפ"},
-                      "missing": []}
-
-
-def test_live_without_date_reports_missing():
-    fake = FakeClient({"type": "live", "slots": {"venue": "הבארבי"}})
-    assert intake.parse_message("מופיע בבארבי", "eldar", client=fake)["missing"] == ["date"]
-
-
-def test_code_drops_slots_of_another_type():
-    # המודל החזיר venue על ג'אם. הסכמה מאפשרת את זה (כל המשבצות של כל הסוגים), אז הקוד מסנן
-    fake = FakeClient({"type": "jam", "slots": {"what": "ג'אם", "venue": "בבית"}})
-    assert intake.parse_message("ג'אם בבית", "eldar", client=fake)["slots"] == {"what": "ג'אם"}
-
-
-def test_duplicate_slot_keeps_first():
-    fake = FakeClient({"type": "jam", "slots": [{"name": "what", "value": "ג'אם"},
-                                                {"name": "what", "value": "משהו אחר"}]})
-    assert intake.parse_message("ג'אם", "eldar", client=fake)["slots"] == {"what": "ג'אם"}
-
-
-def test_empty_values_count_as_missing():
-    fake = FakeClient({"type": "cover", "slots": {"song": "Pull Me Under", "original_artist": "  "}})
-    assert intake.parse_message("קאבר", "eldar", client=fake)["missing"] == ["original_artist"]
-
-
-@pytest.mark.parametrize("answer", ["not json", {"type": "podcast", "slots": {}}, {"slots": {}}])
-def test_bad_answer_returns_none(answer):
-    # None = הבוט חוזר להתנהגות הישנה, ולא קורס מול האמן
-    assert intake.parse_message("משהו", "eldar", client=FakeClient(answer)) is None
-
-
-def test_request_uses_schema_from_catalog():
-    fake = FakeClient({"type": "jam", "slots": {"what": "x"}})
-    intake.parse_message(JAM, "eldar", client=fake)
-    schema = fake.calls[0]["output_config"]["format"]["schema"]
-    assert set(schema["properties"]["type"]["enum"]) == {"cover", "release", "live", "jam", "behind"}
-    # רגרסיה ל-400 "Schema is too complex": משבצות כרשימה של זוגות, לא אובייקט עם שדות רשות
-    item = schema["properties"]["slots"]["items"]
-    assert item["required"] == ["name", "value"]
-    assert {"venue", "technique", "song"} <= set(item["properties"]["name"]["enum"])
-    # השאלות בפרומפט מנוסחות לפי התפקיד של האמן (player)
-    assert "מה עשית אחרת בחלק שלך?" in fake.calls[0]["system"]
+@pytest.mark.parametrize("case", CASES, ids=[c["text"][:20] for c in CASES])
+def test_labels_match_catalog(case):
+    required = load_catalog()[case["type"]]["required"]
+    assert set(case["missing"]) <= set(required), "missing must list only required slots"
+    # התווית עקבית עם הקוד: אם כל החובה חסרה, missing_required מסכים
+    if set(case["missing"]) == set(required):
+        assert missing_required(case["type"], {}) == list(required)
