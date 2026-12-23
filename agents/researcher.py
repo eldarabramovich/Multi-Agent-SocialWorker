@@ -7,7 +7,6 @@ from core.utils import extract_json, output_path
 
 ARTIST_ID = DEFAULT_ARTIST
 MODEL = "claude-haiku-5-5"
-GENRE = load_artist(DEFAULT_ARTIST)["genre"]  # לתאימות. הז'אנר של כל אמן נמצא ב-artist.json
 CACHE_DIR = Path("data/research_cache")
 
 WEB_SEARCH_TOOL = {
@@ -75,7 +74,8 @@ def get_research(genre, run_id=None, artist_id=DEFAULT_ARTIST):
 
 
 if __name__ == "__main__":
-    data = get_research(GENRE)
+    genre = load_artist(DEFAULT_ARTIST)["genre"]
+    data = get_research(genre)
     if data:
         with open(output_path("research.json"), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
