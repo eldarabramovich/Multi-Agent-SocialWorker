@@ -130,6 +130,14 @@ def clean(data):
     return {"type": post, "slots": slots, "missing": missing_required(post, slots)}
 
 
+def question_text(result, role="default"):
+    """שאלה אחת לאמן, על כל משבצות החובה שחסרות. None אם אין מה לשאול.
+    הודעה אחת ולא שאלה אחרי שאלה: "איפה ההופעה? מתי?" ולא שני סבבים"""
+    if not result or not result["missing"]:
+        return None
+    return " ".join(question_for(result["type"], slot, role) for slot in result["missing"])
+
+
 def parse_message(text, artist_id, client=None, run_id=None):
     """הודעה -> {"type", "slots", "missing"}. None אם משהו נכשל"""
     client = client or get_client()

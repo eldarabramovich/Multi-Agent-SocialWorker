@@ -86,6 +86,22 @@ def test_bad_answer_returns_none(answer):
     assert intake.parse_message("משהו", "eldar", client=FakeClient(answer)) is None
 
 
+def test_question_text_asks_all_missing_in_one_message():
+    result = {"type": "live", "slots": {}, "missing": ["venue", "date"]}
+    assert intake.question_text(result) == "איפה ההופעה? מתי?"
+
+
+def test_question_text_none_when_nothing_missing_or_failed():
+    assert intake.question_text({"type": "jam", "slots": {"what": "x"}, "missing": []}) is None
+    assert intake.question_text(None) is None   # הסוכן נכשל: הבוט מחליט לבד
+
+
+def test_question_text_plain_question_for_any_role():
+    # למשבצת בלי ניסוח לפי תפקיד, כל תפקיד מקבל את אותה שאלה
+    result = {"type": "jam", "slots": {}, "missing": ["what"]}
+    assert intake.question_text(result, "singer") == "מה עשית?"
+
+
 def test_request_uses_schema_from_catalog():
     fake = FakeClient({"type": "jam", "slots": {"what": "x"}})
     intake.parse_message(JAM, "eldar", client=fake)

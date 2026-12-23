@@ -18,7 +18,8 @@ from telegram.ext import (
     filters,
 )
 
-from core.artists import ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, questions_for, styles_for
+from agents.intake import parse_message, question_text
+from core.artists import ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, load_artist, questions_for, styles_for
 from core.memory import load_memory, training_progress
 from core.references import TAGS, add_reference, load_references, split_bulk, update_reference
 from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs
@@ -36,8 +37,8 @@ ALLOWED_CHAT_IDS = {
     int(x) for x in os.getenv("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",") if x.strip()
 }
 
-# רק הודעה כמעט ריקה ("ג'אם", "קאבר חדש") מקבלת שאלה. הסף היה 10, ועצר הודעה של 9 מילים
-# שהיה בה כל המידע. בשלב 6 זה יוחלף בזיהוי פרטים: שואלים רק על מה שבאמת חסר
+# גיבוי בלבד: אם סוכן הקליטה נכשל (רשת, API), חוזרים לספירת מילים.
+# בדרך כלל /new שואל רק על משבצת חובה שבאמת חסרה (agents/intake.py)
 MIN_WORDS = 4
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
@@ -403,8 +404,17 @@ async def got_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # context.user_data: זיכרון קטן לכל משתמש, שנשמר בין ההודעות של אותה שיחה
     context.user_data["topic"] = topic
 
-    if len(topic.split()) < MIN_WORDS:
-        question = questions_for(current_artist(update.effective_chat.id))["detail"]
+    artist_id = current_artist(update.effective_chat.id)
+    # סוכן הקליטה: מה סוג הפוסט ומה חסר. רץ ב-thread, כמו הגרף, כדי שהבוט לא ייתקע
+    intake = await asyncio.to_thread(parse_message, topic, artist_id)
+    if intake is None:
+        # הסוכן נכשל: ההתנהגות הישנה, כדי שהאמן לא ייתקע בגלל תקלה
+        question = questions_for(artist_id)["detail"] if len(topic.split()) < MIN_WORDS else None
+    else:
+        log.info(f"Intake: type={intake['type']} missing={intake['missing']}")
+        question = question_text(intake, load_artist(artist_id).get("role", "default"))
+
+    if question:
         await update.message.reply_text(
             f"{question} 🙏\n\n"
             "/skip – להמשיך בלי פרטים"
