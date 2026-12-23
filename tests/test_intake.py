@@ -1,0 +1,75 @@
+"""קליטת הודעה, בלי לקרוא ל-API: client מזויף שמחזיר תשובה קבועה.
+
+Dependency injection: parse_message מקבל client כפרמטר. בבוט הוא האמיתי,
+בטסט הוא מזויף. ככה לא צריך monkeypatch על anthropic, ולא יוצא כסף.
+"""
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from agents import intake
+
+
+class FakeClient:
+    """מתנהג כמו anthropic.Anthropic: client.messages.create(...) מחזיר תשובה"""
+    def __init__(self, answer):
+        self.answer = answer
+        self.calls = []
+        self.messages = self
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        text = self.answer if isinstance(self.answer, str) else json.dumps(self.answer, ensure_ascii=False)
+        return SimpleNamespace(content=[SimpleNamespace(type="text", text=text)], stop_reason="end_turn")
+
+
+@pytest.fixture(autouse=True)
+def no_db(monkeypatch):
+    # log_call כותב ל-SQLite. בטסט לא רוצים לגעת במסד האמיתי
+    monkeypatch.setattr(intake, "log_call", lambda *a, **k: (0.0, None))
+    monkeypatch.setattr(intake, "load_artist", lambda artist_id: {"role": "player"})
+
+
+JAM = "אני עושה ג'אם על טראק רנדומלי ומשתמש בטכניקת סלאפ"
+
+
+def test_jam_message_needs_no_question():
+    # ההודעה שנחסמה ב-23.12: יש בה "מה עשית", שזו משבצת החובה היחידה של ג'אם
+    fake = FakeClient({"type": "jam", "slots": {"what": "ג'אם על טראק רנדומלי", "technique": "סלאפ"}})
+    result = intake.parse_message(JAM, "eldar", client=fake)
+    assert result == {"type": "jam",
+                      "slots": {"what": "ג'אם על טראק רנדומלי", "technique": "סלאפ"},
+                      "missing": []}
+
+
+def test_live_without_date_reports_missing():
+    fake = FakeClient({"type": "live", "slots": {"venue": "הבארבי"}})
+    assert intake.parse_message("מופיע בבארבי", "eldar", client=fake)["missing"] == ["date"]
+
+
+def test_code_drops_slots_of_another_type():
+    # המודל החזיר venue על ג'אם. הסכמה מאפשרת את זה (כל המשבצות של כל הסוגים), אז הקוד מסנן
+    fake = FakeClient({"type": "jam", "slots": {"what": "ג'אם", "venue": "בבית"}})
+    assert intake.parse_message("ג'אם בבית", "eldar", client=fake)["slots"] == {"what": "ג'אם"}
+
+
+def test_empty_values_count_as_missing():
+    fake = FakeClient({"type": "cover", "slots": {"song": "Pull Me Under", "original_artist": "  "}})
+    assert intake.parse_message("קאבר", "eldar", client=fake)["missing"] == ["original_artist"]
+
+
+@pytest.mark.parametrize("answer", ["not json", {"type": "podcast", "slots": {}}, {"slots": {}}])
+def test_bad_answer_returns_none(answer):
+    # None = הבוט חוזר להתנהגות הישנה, ולא קורס מול האמן
+    assert intake.parse_message("משהו", "eldar", client=FakeClient(answer)) is None
+
+
+def test_request_uses_schema_from_catalog():
+    fake = FakeClient({"type": "jam", "slots": {"what": "x"}})
+    intake.parse_message(JAM, "eldar", client=fake)
+    schema = fake.calls[0]["output_config"]["format"]["schema"]
+    assert set(schema["properties"]["type"]["enum"]) == {"cover", "release", "live", "jam", "behind"}
+    assert schema["properties"]["slots"]["additionalProperties"] is False
+    # השאלות בפרומפט מנוסחות לפי התפקיד של האמן (player)
+    assert "מה עשית אחרת בחלק שלך?" in fake.calls[0]["system"]
