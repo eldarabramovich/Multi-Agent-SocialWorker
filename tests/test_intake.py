@@ -35,8 +35,10 @@ JAM = "אני עושה ג'אם על טראק רנדומלי ומשתמש בטכ�
 
 
 def test_jam_message_needs_no_question():
-    # ההודעה שנחסמה ב-23.12: יש בה "מה עשית", שזו משבצת החובה היחידה של ג'אם
-    fake = FakeClient({"type": "jam", "slots": {"what": "ג'אם על טראק רנדומלי", "technique": "סלאפ"}})
+    # ההודעה שנחסמה ב-23.12: יש בה "מה עשית", שזו משבצת החובה היחידה של ג'אם.
+    # הצורה האמיתית מהמודל: רשימה של {name, value}
+    fake = FakeClient({"type": "jam", "slots": [{"name": "what", "value": "ג'אם על טראק רנדומלי"},
+                                                {"name": "technique", "value": "סלאפ"}]})
     result = intake.parse_message(JAM, "eldar", client=fake)
     assert result == {"type": "jam",
                       "slots": {"what": "ג'אם על טראק רנדומלי", "technique": "סלאפ"},
@@ -52,6 +54,12 @@ def test_code_drops_slots_of_another_type():
     # המודל החזיר venue על ג'אם. הסכמה מאפשרת את זה (כל המשבצות של כל הסוגים), אז הקוד מסנן
     fake = FakeClient({"type": "jam", "slots": {"what": "ג'אם", "venue": "בבית"}})
     assert intake.parse_message("ג'אם בבית", "eldar", client=fake)["slots"] == {"what": "ג'אם"}
+
+
+def test_duplicate_slot_keeps_first():
+    fake = FakeClient({"type": "jam", "slots": [{"name": "what", "value": "ג'אם"},
+                                                {"name": "what", "value": "משהו אחר"}]})
+    assert intake.parse_message("ג'אם", "eldar", client=fake)["slots"] == {"what": "ג'אם"}
 
 
 def test_empty_values_count_as_missing():
@@ -70,6 +78,9 @@ def test_request_uses_schema_from_catalog():
     intake.parse_message(JAM, "eldar", client=fake)
     schema = fake.calls[0]["output_config"]["format"]["schema"]
     assert set(schema["properties"]["type"]["enum"]) == {"cover", "release", "live", "jam", "behind"}
-    assert schema["properties"]["slots"]["additionalProperties"] is False
+    # רגרסיה ל-400 "Schema is too complex": משבצות כרשימה של זוגות, לא אובייקט עם שדות רשות
+    item = schema["properties"]["slots"]["items"]
+    assert item["required"] == ["name", "value"]
+    assert {"venue", "technique", "song"} <= set(item["properties"]["name"]["enum"])
     # השאלות בפרומפט מנוסחות לפי התפקיד של האמן (player)
     assert "מה עשית אחרת בחלק שלך?" in fake.calls[0]["system"]
