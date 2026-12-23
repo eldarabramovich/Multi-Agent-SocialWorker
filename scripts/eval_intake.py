@@ -6,6 +6,11 @@
                   (נמוך = הבוט מציק, כמו ספירת המילים)
   ask recall      מכל הפעמים שבאמת היה חסר משהו, בכמה הבוט שאל
                   (נמוך = הכותב ממציא, כי לא שאלו)
+  exact missing   בכמה הודעות רשימת החסרים זהה בדיוק לתווית
+                  (מחמיר יותר: "הופעה הלילה" שחסר בה רק מקום, ולא גם תאריך)
+
+קריאה שנכשלה (רשת, API) לא נספרת בשום מדד: היא מדווחת בנפרד.
+אחרת תקלת אינטרנט נראית כמו טעות של המודל (קרה ב-24.12: 9 מתוך 20 נכשלו, ו-55% במקום 100%).
 
 מה חשוב יותר? recall: שאלה מיותרת עולה לאמן שנייה, פרט חסר עולה פוסט עם המצאה.
 
@@ -52,18 +57,24 @@ def main():
         })
         print(f"{i:2}/{len(cases)} type={got_type} missing={got_missing}")
 
-    ok = [r for r in rows if r["would_ask"] is not None]
+    ok = [r for r in rows if r["type_got"] is not None]
     failed = len(rows) - len(ok)
     asked = [r for r in ok if r["would_ask"]]
     needed = [r for r in ok if r["should_ask"]]
     asked_and_needed = [r for r in asked if r["should_ask"]]
 
     print()
-    print(f"type accuracy:  {ratio(sum(r['type_ok'] for r in rows), len(rows))}")
+    print(f"type accuracy:  {ratio(sum(r['type_ok'] for r in ok), len(ok))}")
     print(f"ask precision:  {ratio(len(asked_and_needed), len(asked))}")
     print(f"ask recall:     {ratio(len(asked_and_needed), len(needed))}")
+    exact = sum(sorted(r["missing_got"]) == sorted(r["missing_expected"]) for r in ok)
+    print(f"exact missing:  {ratio(exact, len(ok))}")
     if failed:
-        print(f"failed calls:   {failed} (נספרו כטעות סוג, לא נכנסו ל-precision ול-recall)")
+        print(f"failed calls:   {failed} of {len(rows)} - not counted. Rerun for real numbers")
+    for r in ok:
+        if not r["type_ok"] or sorted(r["missing_got"]) != sorted(r["missing_expected"]):
+            print(f"  wrong: case {r['case']} type={r['type_got']} missing={r['missing_got']} "
+                  f"expected {r['type_expected']} {r['missing_expected']}")
 
     out = output_path(f"intake_eval_{artist_id}_{datetime.now():%Y%m%d-%H%M}.csv")
     with open(out, "w", encoding="utf-8-sig", newline="") as f:
