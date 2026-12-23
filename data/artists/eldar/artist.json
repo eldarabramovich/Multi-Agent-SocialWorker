@@ -1,6 +1,8 @@
 {
   "name": "Eldar",
   "genre": "קאברים על בס 5 מיתרים: מטאלקור, פרוג מטאל ופוסט־הארדקור",
+  "role": "player",
+  "instrument": "bass",
   "instagram": {
     "token_env": "INSTAGRAM_ACCESS_TOKEN",
     "user_env": "INSTAGRAM_USER_ID"

@@ -1,0 +1,66 @@
+{
+  "cover": {
+    "label": "קאבר",
+    "required": {
+      "song": "איזה שיר?",
+      "original_artist": "של מי השיר?"
+    },
+    "optional": {
+      "twist": {
+        "default": "מה עשית אחרת מהמקור?",
+        "player": "מה עשית אחרת בחלק שלך?",
+        "singer": "מה מיוחד בביצוע שלך?",
+        "producer": "מה שינית בהפקה?"
+      }
+    },
+    "song_researcher": true
+  },
+  "release": {
+    "label": "שיר מקורי / שחרור",
+    "required": {
+      "title": "איך קוראים לשיר?"
+    },
+    "optional": {
+      "about": "על מה הוא?",
+      "credits": "מי עוד השתתף?"
+    },
+    "song_researcher": false
+  },
+  "live": {
+    "label": "הופעה",
+    "required": {
+      "venue": "איפה ההופעה?",
+      "date": "מתי?"
+    },
+    "optional": {
+      "with": "עם מי אתה מופיע?"
+    },
+    "song_researcher": false
+  },
+  "jam": {
+    "label": "ג'אם / תרגול",
+    "required": {
+      "what": "מה עשית?"
+    },
+    "optional": {
+      "technique": {
+        "default": "באיזו טכניקה?",
+        "singer": "על מה עבדת בקול?",
+        "producer": "באיזה כלי או סאונד השתמשת?"
+      },
+      "feel": "איך זה הרגיש?"
+    },
+    "song_researcher": false
+  },
+  "behind": {
+    "label": "מאחורי הקלעים",
+    "required": {
+      "what": "מה קורה בסרטון?"
+    },
+    "optional": {
+      "where": "איפה זה? (אולפן, חזרה, בבית)",
+      "gear": "איזה ציוד רואים?"
+    },
+    "song_researcher": false
+  }
+}
