@@ -52,14 +52,27 @@ def test_live_without_date_reports_missing():
 
 def test_code_drops_slots_of_another_type():
     # המודל החזיר venue על ג'אם. הסכמה מאפשרת את זה (כל המשבצות של כל הסוגים), אז הקוד מסנן
-    fake = FakeClient({"type": "jam", "slots": {"what": "ג'אם", "venue": "בבית"}})
-    assert intake.parse_message("ג'אם בבית", "eldar", client=fake)["slots"] == {"what": "ג'אם"}
+    fake = FakeClient({"type": "jam", "slots": {"what": "ג'אם בסלאפ", "venue": "בבית"}})
+    assert intake.parse_message("ג'אם בסלאפ בבית", "eldar", client=fake)["slots"] == {"what": "ג'אם בסלאפ"}
+
+
+@pytest.mark.parametrize("value", ["ג'אם", "ג'אם!", "JAM", "קאבר", "תרגול"])
+def test_type_word_alone_is_not_a_detail(value):
+    # רגרסיה: "ג'אם" לבד מילא את what בהרצה אחת מתוך שתיים, ואז הבוט לא שאל כלום
+    fake = FakeClient({"type": "jam", "slots": [{"name": "what", "value": value}]})
+    assert intake.parse_message(value, "eldar", client=fake)["missing"] == ["what"]
+
+
+def test_description_with_type_word_is_kept():
+    # רק המילה לבדה נזרקת. "ג'אם על טראק רנדומלי" הוא תיאור אמיתי
+    fake = FakeClient({"type": "jam", "slots": [{"name": "what", "value": "ג'אם על טראק רנדומלי"}]})
+    assert intake.parse_message("x", "eldar", client=fake)["missing"] == []
 
 
 def test_duplicate_slot_keeps_first():
-    fake = FakeClient({"type": "jam", "slots": [{"name": "what", "value": "ג'אם"},
+    fake = FakeClient({"type": "jam", "slots": [{"name": "what", "value": "ג'אם בסלאפ"},
                                                 {"name": "what", "value": "משהו אחר"}]})
-    assert intake.parse_message("ג'אם", "eldar", client=fake)["slots"] == {"what": "ג'אם"}
+    assert intake.parse_message("ג'אם בסלאפ", "eldar", client=fake)["slots"] == {"what": "ג'אם בסלאפ"}
 
 
 def test_empty_values_count_as_missing():

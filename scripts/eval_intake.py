@@ -75,6 +75,8 @@ def main():
         if not r["type_ok"] or sorted(r["missing_got"]) != sorted(r["missing_expected"]):
             print(f"  wrong: case {r['case']} type={r['type_got']} missing={r['missing_got']} "
                   f"expected {r['type_expected']} {r['missing_expected']}")
+            # המשבצות שהמודל מילא: בלי זה צריך לפתוח את ה-CSV כדי להבין למה
+            print(f"         slots={r['slots']}")
 
     out = output_path(f"intake_eval_{artist_id}_{datetime.now():%Y%m%d-%H%M}.csv")
     with open(out, "w", encoding="utf-8-sig", newline="") as f:
