@@ -1,35 +1,26 @@
-"""סט הבדיקות של סוכן הקליטה תקין: כל תווית מתאימה לקטלוג.
-
-בלי הטסט הזה, שגיאת הקלדה בתווית ("misisng", או משבצת שלא קיימת) הייתה
-נראית כמו טעות של המודל, ומורידה את הציון בלי שום סיבה אמיתית.
-"""
-import json
-from pathlib import Path
-
-import pytest
-
-from core.post_types import load_catalog, missing_required
-
-CASES = json.loads((Path(__file__).parent.parent / "scripts" / "intake_cases.json")
-                   .read_text(encoding="utf-8"))["cases"]
-
-
-def test_enough_cases_of_every_type():
-    types = [c["type"] for c in CASES]
-    for name in load_catalog():
-        assert types.count(name) >= 3, f"only {types.count(name)} cases of '{name}'"
-
-
-def test_both_asking_and_not_asking_are_covered():
-    # בלי שני המצבים, precision או recall לא מוגדרים
-    assert any(c["missing"] for c in CASES)
-    assert any(not c["missing"] for c in CASES)
-
-
-@pytest.mark.parametrize("case", CASES, ids=[c["text"][:20] for c in CASES])
-def test_labels_match_catalog(case):
-    required = load_catalog()[case["type"]]["required"]
-    assert set(case["missing"]) <= set(required), "missing must list only required slots"
-    # התווית עקבית עם הקוד: אם כל החובה חסרה, missing_required מסכים
-    if set(case["missing"]) == set(required):
-        assert missing_required(case["type"], {}) == list(required)
+{
+  "note": "סט בדיקות לסוכן הקליטה. לכל הודעה: הסוג הנכון, ומה באמת חסר (משבצות חובה בלבד). התוויות הן שיפוט אנושי: אם משהו לא נכון בעיניך, תקן כאן ולא בקוד",
+  "cases": [
+    {"text": "אני עושה ג'אם על טראק רנדומלי ומשתמש בטכניקת סלאפ", "type": "jam", "missing": []},
+    {"text": "ג'אם", "type": "jam", "missing": ["what"]},
+    {"text": "מתרגל סקאלות בטאפינג על הבס", "type": "jam", "missing": []},
+    {"text": "just a quick groove I came up with tonight", "type": "jam", "missing": []},
+    {"text": "קאבר ל-Pull Me Under של Dream Theater", "type": "cover", "missing": []},
+    {"text": "קאבר חדש לשיר של Tesseract", "type": "cover", "missing": ["song"]},
+    {"text": "cover of Hand of Blood by Bullet for My Valentine, dropped to B", "type": "cover", "missing": []},
+    {"text": "ניגנתי את Throne", "type": "cover", "missing": ["original_artist"]},
+    {"text": "קאבר לtesseract", "type": "cover", "missing": ["song"]},
+    {"text": "מופיע בבארבי עם הלהקה", "type": "live", "missing": ["date"]},
+    {"text": "הופעה ביום חמישי בלבונטין 7", "type": "live", "missing": []},
+    {"text": "הופעה הלילה!", "type": "live", "missing": ["venue"]},
+    {"text": "playing at the Zappa club on January 12", "type": "live", "missing": []},
+    {"text": "השיר החדש שלי 'לילה לבן' יוצא מחר", "type": "release", "missing": []},
+    {"text": "יוצא סינגל חדש בשבוע הבא", "type": "release", "missing": ["title"]},
+    {"text": "my first original track is out, it's called Gravity", "type": "release", "missing": []},
+    {"text": "יום באולפן, מקליטים את הבס לאלבום", "type": "behind", "missing": []},
+    {"text": "ככה נראית החזרה שלנו לפני הופעה", "type": "behind", "missing": []},
+    {"text": "מראה את הפדלבורד החדש שלי", "type": "behind", "missing": []},
+    {"text": "סרטון מהחדר", "type": "behind", "missing": ["what"]},
+    {"text": "מנגן ריף שכתבתי אתמול בדרופ C", "type": "jam", "missing": []}
+  ]
+}

@@ -9,6 +9,7 @@
     {"text": "קאבר חדש לשיר של Tesseract", "type": "cover", "missing": ["song"]},
     {"text": "cover of Hand of Blood by Bullet for My Valentine, dropped to B", "type": "cover", "missing": []},
     {"text": "ניגנתי את Throne", "type": "cover", "missing": ["original_artist"]},
+    {"text": "קאבר לtesseract", "type": "cover", "missing": ["song"]},
     {"text": "מופיע בבארבי עם הלהקה", "type": "live", "missing": ["date"]},
     {"text": "הופעה ביום חמישי בלבונטין 7", "type": "live", "missing": []},
     {"text": "הופעה הלילה!", "type": "live", "missing": ["venue"]},

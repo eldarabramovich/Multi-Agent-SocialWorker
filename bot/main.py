@@ -18,7 +18,7 @@ from telegram.ext import (
     filters,
 )
 
-from agents.intake import parse_message, question_text
+from agents.intake import build_topic, parse_message, question_text
 from core.artists import ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, load_artist, questions_for, styles_for
 from core.memory import load_memory, training_progress
 from core.references import TAGS, add_reference, load_references, split_bulk, update_reference
@@ -413,6 +413,7 @@ async def got_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
         log.info(f"Intake: type={intake['type']} missing={intake['missing']}")
         question = question_text(intake, load_artist(artist_id).get("role", "default"))
+        context.user_data["intake"] = intake
 
     if question:
         await update.message.reply_text(
@@ -421,18 +422,33 @@ async def got_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return ASK_DETAILS
 
-    await run_new(update, context, topic)
+    intake = context.user_data.pop("intake", None)
+    await run_new(update, context, build_topic(intake, topic) if intake else topic)
     return ConversationHandler.END
 
 
 async def got_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    song = context.user_data["topic"] + "\nמה האמן אמר: " + update.message.text.strip()
-    await run_new(update, context, song)
+    topic = context.user_data["topic"]
+    answer = update.message.text.strip()
+    if context.user_data.pop("intake", None) is not None:
+        # התשובה ממלאת משבצת ("Exile" = שם השיר), ולא "מה האמן אמר".
+        # מריצים שוב את הקליטה על ההודעה והתשובה יחד. לא שואלים שוב: שאלה אחת בלבד
+        combined = f"{topic}\n{answer}"
+        artist_id = current_artist(update.effective_chat.id)
+        result = await asyncio.to_thread(parse_message, combined, artist_id)
+        if result is not None:
+            log.info(f"Intake after answer: type={result['type']} missing={result['missing']}")
+            await run_new(update, context, build_topic(result, combined))
+            return ConversationHandler.END
+    # גיבוי: ההתנהגות הישנה
+    await run_new(update, context, topic + "\nמה האמן אמר: " + answer)
     return ConversationHandler.END
 
 
 async def skip_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await run_new(update, context, context.user_data["topic"])
+    intake = context.user_data.pop("intake", None)
+    topic = context.user_data["topic"]
+    await run_new(update, context, build_topic(intake, topic) if intake else topic)
     return ConversationHandler.END
 
 

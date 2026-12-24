@@ -102,6 +102,39 @@ def test_question_text_plain_question_for_any_role():
     assert intake.question_text(result, "singer") == "מה עשית?"
 
 
+def test_build_topic_cover_feeds_credit_line():
+    # הבאג מ-24.12: "קאבר לtesseract" ואז "Exile" יצא פוסט "Exile." בלבד
+    from core.rules import credit_line
+    result = {"type": "cover", "slots": {"song": "Exile", "original_artist": "TesseracT"}, "missing": []}
+    topic = intake.build_topic(result, "קאבר לtesseract\nExile")
+    assert topic == "קאבר בס ל-Exile של TesseracT"
+    assert credit_line(topic) == "Exile by TesseracT, bass cover."
+
+
+def test_build_topic_cover_with_twist_is_a_detail():
+    from core.rules import DETAIL_MARK, has_detail
+    result = {"type": "cover", "slots": {"song": "Exile", "original_artist": "TesseracT",
+                                         "twist": "דרופ A במקום B"}, "missing": []}
+    topic = intake.build_topic(result, "x")
+    assert topic.splitlines()[0] == "קאבר בס ל-Exile של TesseracT"
+    assert has_detail(topic) and f"{DETAIL_MARK}: דרופ A במקום B" in topic
+
+
+def test_build_topic_other_types_name_the_type():
+    # הכותב רואה "ג'אם", ולכן לא אמור לכתוב #basscover
+    from core.rules import DETAIL_MARK
+    result = {"type": "jam", "slots": {"what": "ג'אם"}, "missing": []}
+    topic = intake.build_topic(result, "ג'אם בסלאפ ")
+    assert topic == f"סוג פוסט: ג'אם / תרגול\n{DETAIL_MARK}: ג'אם בסלאפ"
+
+
+def test_build_topic_cover_without_artist_falls_back_to_message():
+    from core.rules import credit_line
+    result = {"type": "cover", "slots": {"song": "Exile"}, "missing": ["original_artist"]}
+    topic = intake.build_topic(result, "קאבר ל-Exile")
+    assert topic.startswith("סוג פוסט: קאבר") and credit_line(topic) is None
+
+
 def test_request_uses_schema_from_catalog():
     fake = FakeClient({"type": "jam", "slots": {"what": "x"}})
     intake.parse_message(JAM, "eldar", client=fake)

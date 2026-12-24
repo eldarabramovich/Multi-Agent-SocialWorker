@@ -21,6 +21,7 @@ from dotenv import load_dotenv
 from core.artists import load_artist
 from core.logger import log_call, log_error, new_run_id
 from core.post_types import load_catalog, missing_required, question_for
+from core.rules import DETAIL_MARK
 
 load_dotenv()
 
@@ -136,6 +137,24 @@ def question_text(result, role="default"):
     if not result or not result["missing"]:
         return None
     return " ".join(question_for(result["type"], slot, role) for slot in result["missing"])
+
+
+def build_topic(result, original):
+    """הנושא שהכותב מקבל, מתוך מה שסוכן הקליטה הבין.
+
+    קאבר עם שיר ולהקה: בפורמט שכל השאר כבר מכירים ("קאבר בס ל-X של Y"), כדי ששורת
+    הקרדיט וחוקר השירים ימשיכו לעבוד. הבאג שזה מתקן: "קאבר לtesseract" ואז "Exile"
+    הפכו לפוסט "Exile." בלבד, כי התשובה לשאלה נחשבה למילים של האמן ולא לשם השיר.
+
+    כל סוג אחר: שורת סוג, ואחריה ההודעה עצמה כפרט מהאמן. ככה הכותב יודע שזה ג'אם ולא קאבר.
+    ("בס" בשורת הקאבר הוא הפורמט של credit_line היום. אמן עם כלי אחר: בהמשך)"""
+    post, slots = result["type"], result["slots"]
+    if post == "cover" and slots.get("song") and slots.get("original_artist"):
+        topic = f"קאבר בס ל-{slots['song']} של {slots['original_artist']}"
+        twist = slots.get("twist")
+        return f"{topic}\n{DETAIL_MARK}: {twist}" if twist else topic
+    label = load_catalog()[post]["label"]
+    return f"סוג פוסט: {label}\n{DETAIL_MARK}: {original.strip()}"
 
 
 def parse_message(text, artist_id, client=None, run_id=None):
