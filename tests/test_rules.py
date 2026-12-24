@@ -8,6 +8,7 @@
 import pytest
 
 from core.rules import (
+    is_credit_line,
     DETAIL_MARK, FACT_MARK, READY_MARK,
     artist_words, check_text, credit_line, has_detail, looks_like_injection, ready_post, ungrounded,
 )
@@ -21,7 +22,7 @@ def test_credit_line_for_bare_topic():
     # Arrange (הכנה) -> Act (פעולה) -> Assert (בדיקה). המבנה של כמעט כל טסט
     topic = BARE
     result = credit_line(topic)
-    assert result == "Pull Me Under by Dream Theater, bass cover."
+    assert result == "Pull Me Under by Dream Theater bass cover."
 
 
 def test_no_credit_line_when_artist_gave_a_detail():
@@ -39,7 +40,7 @@ def test_no_credit_line_for_a_topic_that_is_not_a_cover():
 def test_english_detail_goes_in_word_for_word():
     topic = f"{BARE}\n{DETAIL_MARK} (בדחייה): Progressive structures, powerful riffs, and unexpected turns."
     assert artist_words(topic) == (
-        "Pull Me Under by Dream Theater, bass cover.\n"
+        "Pull Me Under by Dream Theater bass cover.\n"
         "Progressive structures, powerful riffs, and unexpected turns."
     )
 
@@ -167,3 +168,12 @@ def test_ungrounded_translation_blind_spot():
     # זו אזעקת שווא, כי האמן כן אמר את זה, אבל הבודק משווה מחרוזות ולא משמעות
     topic = "קאבר בס ל-Nightmare של Avenged Sevenfold\nמה האמן אמר: הביצים השחורות"
     assert ungrounded("We played it in the band, the Black Eggs.", [topic]) == ["Black Eggs"]
+
+@pytest.mark.parametrize("text, expected", [
+    ("Exile by TesseracT bass cover.", True),
+    ("Exile by TesseracT bass cover.\nThe riff in the bridge.", False),  # יש פרט: זה כבר פוסט
+    ("Exile by TesseracT, bass cover.", True),  # גם הפורמט הישן: הרצות שמחכות מלפני השינוי
+    ("", False),
+])
+def test_is_credit_line(text, expected):
+    assert is_credit_line(text) is expected

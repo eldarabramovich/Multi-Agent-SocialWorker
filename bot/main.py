@@ -19,6 +19,7 @@ from telegram.ext import (
 )
 
 from agents.intake import build_topic, parse_message, question_text
+from core.rules import is_credit_line
 from core.artists import ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, load_artist, questions_for, styles_for
 from core.memory import load_memory, training_progress
 from core.references import TAGS, add_reference, load_references, split_bulk, update_reference
@@ -227,7 +228,7 @@ async def on_decision(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"זו הדחייה האחרונה ({MAX_HUMAN_ROUNDS} סבבים נגמרו), אז ההרצה תיסגר בלי גרסה חדשה.\n"
                 "כתוב משפט אחד למה, כדי שהזיכרון ילמד. לפוסט חדש על השיר: /practice"
             )
-        elif question and question.get("text", "").strip().endswith(", bass cover."):
+        elif question and is_credit_line(question.get("text", "")):
             # שורת קרדיט: אין מה "לתקן", חסר פרט. מבקשים אותו, והתשובה הופכת ללב הפוסט
             await query.message.reply_text(
                 "על השיר הזה לא היה פרט ממך, אז יצאה רק שורת קרדיט.\n"

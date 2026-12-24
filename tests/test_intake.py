@@ -108,7 +108,7 @@ def test_build_topic_cover_feeds_credit_line():
     result = {"type": "cover", "slots": {"song": "Exile", "original_artist": "TesseracT"}, "missing": []}
     topic = intake.build_topic(result, "קאבר לtesseract\nExile")
     assert topic == "קאבר בס ל-Exile של TesseracT"
-    assert credit_line(topic) == "Exile by TesseracT, bass cover."
+    assert credit_line(topic) == "Exile by TesseracT bass cover."
 
 
 def test_build_topic_cover_with_twist_is_a_detail():

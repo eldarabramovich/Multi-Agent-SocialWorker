@@ -17,6 +17,9 @@ FACT_MARK = "עובדה על השיר (האמן בחר מהמחקר):"
 MAX_HASHTAGS = 5
 # נושא אימון "חשוף", בלי פרט מהאמן: "קאבר בס ל-Nightmare של Avenged Sevenfold"
 BARE_COVER = re.compile(r"^קאבר בס ל-?\s*(?P<song>.+?)\s+של\s+(?P<artist>.+?)\s*$")
+# הסוף של שורת קרדיט. מקום אחד: גם credit_line בונה איתו וגם הבוט מזהה איתו
+# (האמן ביקש בלי פסיק לפני "bass cover", 24.12)
+CREDIT_SUFFIX = " bass cover."
 
 
 def load_rules(artist_id):
@@ -33,7 +36,13 @@ def credit_line(song):
     match = BARE_COVER.match(song.strip())
     if not match:
         return None
-    return f"{match['song']} by {match['artist']}, bass cover."
+    return f"{match['song']} by {match['artist']}{CREDIT_SUFFIX}"
+
+
+def is_credit_line(text):
+    """הפוסט הוא רק שורת קרדיט (בלי פרט מהאמן)"""
+    text = (text or "").strip()
+    return text.endswith(CREDIT_SUFFIX) and len(text.splitlines()) == 1
 
 
 def ready_post(song):

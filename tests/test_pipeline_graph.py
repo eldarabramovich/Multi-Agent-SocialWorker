@@ -23,7 +23,7 @@ BARE = "קאבר בס ל-Pull Me Under של Dream Theater"
 STYLES = ["identity", "contrast", "signature"]
 
 
-def drafts(text="Pull Me Under by Dream Theater, bass cover."):
+def drafts(text="Pull Me Under by Dream Theater bass cover."):
     return {"versions": [{"style": s, "text": f"{text} ({s})"} for s in STYLES],
             "hashtags": ["#basscover"]}
 
