@@ -72,5 +72,13 @@
         "gear"
       ]
     }
+  },
+  "other": {
+    "label": "אחר",
+    "required": {
+      "about": "על מה הפוסט?"
+    },
+    "optional": {},
+    "song_researcher": false
   }
 }

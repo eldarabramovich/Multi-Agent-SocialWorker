@@ -63,6 +63,12 @@ def test_type_word_alone_is_not_a_detail(value):
     assert intake.parse_message(value, "eldar", client=fake)["missing"] == ["what"]
 
 
+@pytest.mark.parametrize("value", ["פוסט", "new post"])
+def test_generic_post_word_is_not_about(value):
+    fake = FakeClient({"type": "other", "slots": [{"name": "about", "value": value}]})
+    assert intake.parse_message(value, "eldar", client=fake)["missing"] == ["about"]
+
+
 def test_description_with_type_word_is_kept():
     # רק המילה לבדה נזרקת. "ג'אם על טראק רנדומלי" הוא תיאור אמיתי
     fake = FakeClient({"type": "jam", "slots": [{"name": "what", "value": "ג'אם על טראק רנדומלי"}]})
@@ -147,7 +153,7 @@ def test_request_uses_schema_from_catalog():
     fake = FakeClient({"type": "jam", "slots": {"what": "x"}})
     intake.parse_message(JAM, "eldar", client=fake)
     schema = fake.calls[0]["output_config"]["format"]["schema"]
-    assert set(schema["properties"]["type"]["enum"]) == {"cover", "release", "live", "jam", "behind"}
+    assert set(schema["properties"]["type"]["enum"]) == {"cover", "release", "live", "jam", "behind", "other"}
     # רגרסיה ל-400 "Schema is too complex": משבצות כרשימה של זוגות, לא אובייקט עם שדות רשות
     item = schema["properties"]["slots"]["items"]
     assert item["required"] == ["name", "value"]

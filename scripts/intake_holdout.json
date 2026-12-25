@@ -12,6 +12,8 @@
     {"text": "ניסיתי טאפינג בפעם הראשונה", "type": "jam", "missing": []},
     {"text": "ג'אם עם חבר ברחוב", "type": "jam", "missing": []},
     {"text": "השיר שלי 'גלים' בחוץ, בעברית", "type": "release", "missing": [], "language": "he"},
-    {"text": "new single dropping soon", "type": "release", "missing": ["title"]}
+    {"text": "new single dropping soon", "type": "release", "missing": ["title"]},
+    {"text": "מחפש מתופף ללהקה, מי בעניין?", "type": "other", "missing": []},
+    {"text": "חג שמח לכולם", "type": "other", "missing": []}
   ]
 }
