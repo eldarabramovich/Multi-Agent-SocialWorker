@@ -170,7 +170,7 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     1. נושא בלי פרט מהאמן: שורת קרדיט שנבנית בקוד, בלי טקסט מהמודל
     2. גרסה שהפרה כלל: סבב תיקון אחד בלבד, עם ההפרה המדויקת. מה שנשאר אחריו מודפס ללוג"""
     from core.rules import (
-        artist_words, credit_line, has_detail, load_rules, post_language, ready_post, violations,
+        artist_words, credit_line, has_detail, is_cover_topic, load_rules, post_language, ready_post, violations,
         violations_feedback,
     )
 
@@ -206,7 +206,8 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     rules = load_rules(artist_id)
     detail = has_detail(song)
     language = post_language(song)
-    found = violations(drafts, rules, detail, language)
+    cover = is_cover_topic(song)
+    found = violations(drafts, rules, detail, language, cover)
     if not found:
         return drafts, cost
 
@@ -220,7 +221,7 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     if fixed is not None:
         drafts = fixed
     drafts["rule_fix_round"] = True  # בשביל המדידה: כמה טיוטות ראשונות הפרו כלל
-    left = violations(drafts, rules, detail, language)
+    left = violations(drafts, rules, detail, language, cover)
     if left:
         print(f"[rules] still broken after the fix round: {left}")
     return drafts, cost

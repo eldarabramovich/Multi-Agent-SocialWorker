@@ -17,6 +17,9 @@ FACT_MARK = "עובדה על השיר (האמן בחר מהמחקר):"
 MAX_HASHTAGS = 5
 # נושא אימון "חשוף", בלי פרט מהאמן: "קאבר בס ל-Nightmare של Avenged Sevenfold"
 BARE_COVER = re.compile(r"^קאבר בס ל-?\s*(?P<song>.+?)\s+של\s+(?P<artist>.+?)\s*$")
+# סוג הפוסט, כשורה בנושא (agents/intake.py, build_topic): "סוג פוסט: ג'אם / תרגול".
+# קאבר לא מקבל שורה כזאת: הוא בפורמט של שורת הקרדיט
+TYPE_MARK = "סוג פוסט:"
 # שפת הפוסט, כשורה בנושא שהכותב מקבל: "שפת הפוסט: English"
 LANG_MARK = "שפת הפוסט:"
 LANG_NAMES = {"en": "English", "he": "Hebrew"}
@@ -52,6 +55,14 @@ def post_language(song):
             name = line[len(LANG_MARK):].strip()
             return next((code for code, n in LANG_NAMES.items() if n == name), None)
     return None
+
+
+def is_cover_topic(song):
+    """נושא של קאבר, או נושא בלי סוג (נושאי אימון, פורמט ישן). רק נושא עם סוג אחר הוא לא קאבר"""
+    for line in song.splitlines():
+        if line.startswith(TYPE_MARK):
+            return line[len(TYPE_MARK):].strip() == "קאבר"
+    return True
 
 
 def strip_meta(song):
@@ -135,10 +146,13 @@ def looks_like_caption(text):
     return latin > hebrew and len(text.split()) >= 6
 
 
-def check_text(text, hashtags, rules, detail, language=None):
+def check_text(text, hashtags, rules, detail, language=None, cover=True):
     """מחזיר את רשימת הכללים שהטקסט הפר. ריקה = עבר.
-    language: השפה שהפוסט חייב להיות בה. כלל בקוד, לא רק בקשה בפרומפט"""
+    language: השפה שהפוסט חייב להיות בה. כלל בקוד, לא רק בקשה בפרומפט.
+    cover=False: הפוסט הוא לא קאבר, אז אסור האשטאג עם cover (פוסט על 1000 עוקבים קיבל #basscover, 25.12)"""
     problems = []
+    if not cover:
+        problems += [f"hashtag_not_cover:{h}" for h in hashtags if "cover" in h.lower()]
     if language and text_language(text) not in (None, language):
         problems.append(f"language:{LANG_NAMES[language]}")
     low = text.lower()
@@ -231,11 +245,11 @@ def ungrounded(text, sources):
     return list(dict.fromkeys(missing))  # בלי כפילויות, בסדר ההופעה
 
 
-def violations(drafts, rules, detail, language=None):
+def violations(drafts, rules, detail, language=None, cover=True):
     """{style: [problems]} רק לגרסאות שהפרו משהו"""
     found = {}
     for v in drafts["versions"]:
-        problems = check_text(v["text"], drafts.get("hashtags", []), rules, detail, language)
+        problems = check_text(v["text"], drafts.get("hashtags", []), rules, detail, language, cover)
         if problems:
             found[v["style"]] = problems
     return found

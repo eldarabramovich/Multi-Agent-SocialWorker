@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 from core.artists import load_artist
 from core.logger import log_call, log_error, new_run_id
 from core.post_types import load_catalog, missing_required, question_for
-from core.rules import DETAIL_MARK
+from core.rules import DETAIL_MARK, TYPE_MARK
 
 load_dotenv()
 
@@ -162,7 +162,7 @@ def build_topic(result, original):
         twist = slots.get("twist")
         return f"{topic}\n{DETAIL_MARK}: {twist}" if twist else topic
     label = load_catalog()[post]["label"]
-    return f"סוג פוסט: {label}\n{DETAIL_MARK}: {original.strip()}"
+    return f"{TYPE_MARK} {label}\n{DETAIL_MARK}: {original.strip()}"
 
 
 def parse_message(text, artist_id, client=None, run_id=None):

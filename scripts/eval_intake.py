@@ -90,6 +90,10 @@ def main():
     if asked_language:
         good = sum(r["language_got"] == r["language_expected"] for r in asked_language)
         print(f"language asked: {ratio(good, len(asked_language))}")
+        for r in asked_language:
+            if r["language_got"] != r["language_expected"]:
+                print(f"  wrong language: case {r['case']} got={r['language_got'] or 'none'} "
+                      f"expected={r['language_expected']}  text={r['text']}")
     # הכיוון ההפוך: הודעה בעברית בלי בקשה לא אמורה להחזיר "he"
     false_language = [r for r in ok if not r["language_expected"] and r["language_got"]]
     if false_language:
