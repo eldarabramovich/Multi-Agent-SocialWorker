@@ -50,7 +50,12 @@
       },
       "feel": "איך זה הרגיש?"
     },
-    "song_researcher": false
+    "song_researcher": false,
+    "satisfied_by": {
+      "what": [
+        "technique"
+      ]
+    }
   },
   "behind": {
     "label": "מאחורי הקלעים",
@@ -61,6 +66,11 @@
       "where": "איפה זה? (אולפן, חזרה, בבית)",
       "gear": "איזה ציוד רואים?"
     },
-    "song_researcher": false
+    "song_researcher": false,
+    "satisfied_by": {
+      "what": [
+        "gear"
+      ]
+    }
   }
 }

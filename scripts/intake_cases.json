@@ -21,6 +21,8 @@
     {"text": "ככה נראית החזרה שלנו לפני הופעה", "type": "behind", "missing": []},
     {"text": "מראה את הפדלבורד החדש שלי", "type": "behind", "missing": []},
     {"text": "סרטון מהחדר", "type": "behind", "missing": ["what"]},
-    {"text": "מנגן ריף שכתבתי אתמול בדרופ C", "type": "jam", "missing": []}
+    {"text": "מנגן ריף שכתבתי אתמול בדרופ C", "type": "jam", "missing": []},
+    {"text": "הופעה בשבת בבארבי", "type": "live", "missing": [], "from_holdout": "2026-12-25"},
+    {"text": "אני מנגן עם פיק במקום אצבעות, ניסוי", "type": "jam", "missing": [], "from_holdout": "2026-12-25"}
   ]
 }

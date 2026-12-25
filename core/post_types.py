@@ -7,6 +7,8 @@
   slot      משבצת מידע אחת שהכותב צריך (song, venue, technique)
   required  בלי זה הכותב ימציא, אז שואלים
   optional  משפר את הפוסט, אבל לא שואלים עליו אם חסר
+  satisfied_by  משבצת רשות שמספיקה במקום משבצת חובה: בג'אם, "פיק במקום אצבעות"
+            (technique) כבר אומר מה עשית, גם אם what ריק. בלי זה הבוט שאל שאלה מיותרת
 
 הקטלוג הוא JSON ולא קוד: מוסיפים סוג פוסט בלי לגעת בפייתון.
 הוא יושב ב-core/ ולא ב-data/, כי הוא חלק מהמוצר ולא נתונים של אמן,
@@ -48,6 +50,12 @@ def _validate(name, spec):
                 raise PostTypeError(f"'{name}.{slot}' has unknown roles: {sorted(unknown)}")
         elif not isinstance(question, str) or not question.strip():
             raise PostTypeError(f"'{name}.{slot}' needs a question")
+    for slot, alternatives in spec.get("satisfied_by", {}).items():
+        if slot not in spec["required"]:
+            raise PostTypeError(f"'{name}': satisfied_by '{slot}' is not a required slot")
+        unknown = set(alternatives) - set(spec.get("optional", {}))
+        if unknown:
+            raise PostTypeError(f"'{name}.{slot}': satisfied_by unknown optional slots {sorted(unknown)}")
 
 
 def post_type(name):
@@ -60,7 +68,10 @@ def post_type(name):
 def missing_required(name, slots):
     """אילו משבצות חובה חסרות. ערך ריק או רווחים בלבד נחשב חסר"""
     filled = {k for k, v in (slots or {}).items() if v and str(v).strip()}
-    return [slot for slot in post_type(name)["required"] if slot not in filled]
+    spec = post_type(name)
+    alternatives = spec.get("satisfied_by", {})
+    return [slot for slot in spec["required"]
+            if slot not in filled and not filled & set(alternatives.get(slot, []))]
 
 
 def question_for(name, slot, role="default"):
