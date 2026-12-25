@@ -40,6 +40,11 @@ def with_language(song, language):
     return f"{song.rstrip()}\n{LANG_MARK} {LANG_NAMES[language]}"
 
 
+def switch_language(song, language):
+    """אותו נושא, בשפה אחרת: מחליף את שורת השפה (בשביל הכפתור 🔁 בטיוטה)"""
+    return with_language(strip_meta(song), language)
+
+
 def post_language(song):
     """השפה שבנושא: "en" / "he", או None"""
     for line in song.splitlines():

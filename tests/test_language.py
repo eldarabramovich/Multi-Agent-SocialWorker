@@ -10,7 +10,7 @@ import pytest
 import core.artists as artists
 from core.rules import (
     DETAIL_MARK, LANG_MARK, artist_words, check_text, credit_line, post_language, strip_meta,
-    text_language, with_language,
+    switch_language, text_language, with_language,
 )
 
 
@@ -60,6 +60,15 @@ def test_with_language_adds_once():
     assert topic.endswith(f"{LANG_MARK} English")
     assert with_language(topic, "he") == topic   # כבר נקבע: לא דורסים
     assert with_language("x", None) == "x"
+
+
+def test_switch_language_replaces_the_line():
+    # הכפתור 🔁: אותו נושא, רק השפה מתחלפת. with_language לבד לא היה דורס
+    topic = with_language("קאבר בס ל-Exile של TesseracT", "en")
+    switched = switch_language(topic, "he")
+    assert post_language(switched) == "he"
+    assert strip_meta(switched) == strip_meta(topic)
+    assert switched.count(LANG_MARK) == 1
 
 
 def test_post_language_reads_the_line():

@@ -414,6 +414,11 @@ def pending_question(run_id):
     return None
 
 
+def run_song(run_id):
+    """הנושא שההרצה רצה עליו, מתוך ה-checkpoint. None אם אין"""
+    return get_graph().get_state(config_for(run_id)).values.get("song")
+
+
 def resume_pipeline(run_id, decision):
     """ממשיך הרצה שעצרה לאדם. decision למשל: {"decision": "rejected", "reason": "..."}"""
     if pending_question(run_id) is None:

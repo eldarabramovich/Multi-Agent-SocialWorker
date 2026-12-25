@@ -19,7 +19,7 @@ from telegram.ext import (
 )
 
 from agents.intake import build_topic, parse_message, question_text
-from core.rules import is_credit_line, with_language
+from core.rules import is_credit_line, switch_language, text_language, with_language
 from core.artists import (
     ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, language_for, load_artist, questions_for, styles_for,
 )
@@ -28,7 +28,7 @@ from core.references import TAGS, add_reference, load_references, split_bulk, up
 from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs
 from core.notify import send_alert
 from core.publisher import cancel_post, due_posts, list_posts, publish_post
-from pipeline import MAX_HUMAN_ROUNDS, last_event, pending_question, resume_pipeline, stream_pipeline
+from pipeline import MAX_HUMAN_ROUNDS, last_event, pending_question, resume_pipeline, run_song, stream_pipeline
 
 load_dotenv()
 
@@ -101,13 +101,27 @@ DEFAULT_PRACTICE_TOPICS = [
 
 # ---------- תצוגה ----------
 
-def decision_buttons(run_id):
+# הכפתור לשפה השנייה, לפי השפה שהטיוטה כתובה בה בפועל
+LANGUAGE_BUTTONS = {"he": "🔁 בעברית", "en": "🔁 in English"}
+
+
+def other_language(text):
+    """השפה ההפוכה לשפת הטיוטה. טיוטה בלי מילים (רק אימוג'י): אנגלית"""
+    return "en" if text_language(text) == "he" else "he"
+
+
+def decision_buttons(run_id, text=""):
     # callback_data: מה שטלגרם מחזיר לבוט כשלוחצים. מכיל את run_id כדי לדעת על איזו הרצה מדובר
-    return InlineKeyboardMarkup([[
-        InlineKeyboardButton("✅ אישור", callback_data=f"approve:{run_id}"),
-        InlineKeyboardButton("✏️ עריכה", callback_data=f"edit:{run_id}"),
-        InlineKeyboardButton("❌ דחייה", callback_data=f"reject:{run_id}"),
-    ]])
+    target = other_language(text)
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("✅ אישור", callback_data=f"approve:{run_id}"),
+            InlineKeyboardButton("✏️ עריכה", callback_data=f"edit:{run_id}"),
+            InlineKeyboardButton("❌ דחייה", callback_data=f"reject:{run_id}"),
+        ],
+        # האמן מגלה שהוא רוצה שפה אחרת כשהוא רואה את הטיוטה, אז השינוי נמצא כאן ולא בהודעה שלפני
+        [InlineKeyboardButton(LANGUAGE_BUTTONS[target], callback_data=f"lang:{target}:{run_id}")],
+    ])
 
 
 def format_question(run_id, question):
@@ -124,7 +138,8 @@ def format_question(run_id, question):
 
 
 async def send_question(message, run_id, question):
-    await message.reply_text(format_question(run_id, question), reply_markup=decision_buttons(run_id))
+    await message.reply_text(format_question(run_id, question),
+                             reply_markup=decision_buttons(run_id, question.get("text", "")))
 
 
 async def show_outcome(message, event, data):
@@ -196,6 +211,29 @@ async def resume(message, run_id, decision):
         await message.reply_text(f"❌ ההמשך נכשל: {type(e).__name__}")
         return
     await show_outcome(message, event, data)
+
+
+# ---------- החלפת שפה ----------
+
+async def on_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """🔁 בטיוטה: אותו נושא בשפה השנייה.
+    ההרצה הנוכחית נסגרת כ-dismissed (הזיכרון מתעלם ממנה: זו לא דחייה של התוכן),
+    והסיבה נשמרת ("language:he"), כדי שבהמשך המערכת תזהה דפוס ותציע לשנות ברירת מחדל"""
+    query = update.callback_query
+    await query.answer()
+    if update.effective_chat.id not in ALLOWED_CHAT_IDS:
+        return
+    _, target, run_id = query.data.split(":", 2)
+    await query.edit_message_reply_markup(reply_markup=None)
+    song = await asyncio.to_thread(run_song, run_id)
+    if pending_question(run_id) is None or not song:
+        await query.message.reply_text("ההרצה הזאת כבר לא מחכה להחלטה.")
+        return
+    decision = {"decision": "dismissed", "reason": f"language:{target}"}
+    await asyncio.to_thread(last_event, resume_pipeline(run_id, decision))
+    log.info(f"Run {run_id} -> new run in {target}")
+    await start_pipeline(query.message, update.effective_chat.id, switch_language(song, target),
+                         practice=run_id in PRACTICE_RUNS)
 
 
 # ---------- ההחלטה של האדם ----------
@@ -900,6 +938,7 @@ def main():
     app.add_handler(CommandHandler("practice", practice, filters=allowed))
     app.add_handler(conversation)
     app.add_handler(CallbackQueryHandler(on_decision, pattern=r"^(approve|edit|reject):"))
+    app.add_handler(CallbackQueryHandler(on_language, pattern=r"^lang:(en|he):"))
     app.add_handler(CallbackQueryHandler(on_confirm, pattern=r"^confirm_(post|note):"))
     app.add_handler(CallbackQueryHandler(on_ref_tag, pattern=r"^reftag:"))
     app.add_handler(CallbackQueryHandler(on_judge, pattern=r"^judge:"))
