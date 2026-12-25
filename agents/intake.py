@@ -65,8 +65,10 @@ def intake_schema():
                     "additionalProperties": False,
                 },
             },
+            # בקשה מפורשת לשפה בהודעה ("בעברית", "in English"). none = לא ביקש
+            "language": {"type": "string", "enum": ["none", "en", "he"]},
         },
-        "required": ["type", "slots"],
+        "required": ["type", "slots", "language"],
         "additionalProperties": False,
     }
 
@@ -89,6 +91,7 @@ def system_prompt(role="default"):
 - המשבצות song, title ו-venue הן שמות: מלא אותן רק אם השם עצמו כתוב. "שיר של Tesseract" או "סינגל חדש" זה לא שם, אז השאר ריק.
 - המשבצת what היא תיאור, לא שם: כל תיאור של מה שהאמן עשה או מה רואים בסרטון ממלא אותה, גם בלי שמות ("ג'אם על טראק רנדומלי", "מראה את הפדלבורד").
 - זמן יחסי הוא תאריך: "הלילה", "מחר", "ביום חמישי" ממלאים את date.
+- language: רק אם האמן ביקש במפורש שפה לפוסט ("בעברית", "באנגלית", "in Hebrew"). השפה שבה ההודעה כתובה היא לא בקשה: אז none.
 - slots היא רשימה של זוגות name ו-value. משבצת שלא מופיעה בהודעה: אל תכלול אותה ברשימה בכלל.
 - כתוב את הערך במילים של האמן, בשפה שבה כתב. אל תתרגם.
 - שם של להקה או של שיר קיים: באיות הרשמי שלו, כולל אותיות גדולות ("tesseract" -> "TesseracT", "dream theater" -> "Dream Theater"). רק אם אתה בטוח באיות; אחרת כמו שהאמן כתב.
@@ -129,7 +132,9 @@ def clean(data):
         if normalize(value) in type_words():
             continue
         slots[name] = value.strip()
-    return {"type": post, "slots": slots, "missing": missing_required(post, slots)}
+    language = data.get("language")
+    return {"type": post, "slots": slots, "missing": missing_required(post, slots),
+            "language": language if language in ("en", "he") else None}
 
 
 def question_text(result, role="default"):

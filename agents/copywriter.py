@@ -74,7 +74,13 @@ def system_prompt(artist_id):
 
 
 def build_user_message(song, research=None, previous=None, feedback=None, memory=None, rejected_by_human=False):
-    message = f"כתוב פוסט על:\n{song}"
+    from core.rules import LANG_NAMES, post_language, strip_meta
+    message = f"כתוב פוסט על:\n{strip_meta(song)}"
+    language = post_language(song)
+    if language:
+        # השפה נקבעת בהגדרות האמן, לא לפי השפה של הנושא. אם הנושא בעברית והפוסט באנגלית: לתרגם
+        message += (f"\n\nכתוב את כל שלוש הגרסאות ב-{LANG_NAMES[language]}, "
+                    "גם אם הנושא או הפרט כתובים בשפה אחרת.")
     if memory:
         # הזיכרון (שלב 5): מה האמן אישר, ערך ודחה לאחרונה
         message += "\n\n" + memory
@@ -163,7 +169,10 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     """write_post + אכיפה בקוד. משתמשים בזה בפרודקשן ובסט הבדיקות, כדי ששניהם יבדקו אותו דבר.
     1. נושא בלי פרט מהאמן: שורת קרדיט שנבנית בקוד, בלי טקסט מהמודל
     2. גרסה שהפרה כלל: סבב תיקון אחד בלבד, עם ההפרה המדויקת. מה שנשאר אחריו מודפס ללוג"""
-    from core.rules import artist_words, credit_line, has_detail, load_rules, ready_post, violations, violations_feedback
+    from core.rules import (
+        artist_words, credit_line, has_detail, load_rules, post_language, ready_post, violations,
+        violations_feedback,
+    )
 
     drafts, cost = write_post(song, artist_id=artist_id, **kwargs)
     if drafts is None:
@@ -196,7 +205,8 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
 
     rules = load_rules(artist_id)
     detail = has_detail(song)
-    found = violations(drafts, rules, detail)
+    language = post_language(song)
+    found = violations(drafts, rules, detail, language)
     if not found:
         return drafts, cost
 
@@ -210,7 +220,7 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     if fixed is not None:
         drafts = fixed
     drafts["rule_fix_round"] = True  # בשביל המדידה: כמה טיוטות ראשונות הפרו כלל
-    left = violations(drafts, rules, detail)
+    left = violations(drafts, rules, detail, language)
     if left:
         print(f"[rules] still broken after the fix round: {left}")
     return drafts, cost

@@ -93,3 +93,22 @@ def questions_for(artist_id):
         "detail": config.get("detail_question") or DEFAULT_DETAIL_QUESTION,
         "practice": config.get("practice_questions") or DEFAULT_PRACTICE_QUESTIONS,
     }
+
+
+# ---------- שפת הפוסט ----------
+# היררכיה, מהספציפי לכללי: בקשה מפורשת לפוסט הזה > שפה לפי סוג פוסט > שפת האמן.
+# אף פעם לא לפי השפה שבה נכתבה ההודעה: השפה שבה האמן מדבר עם הבוט
+# היא לא השפה שבה הקהל שלו קורא (ג'אם שנכתב בעברית יצא פוסט בעברית, 23.12)
+SUPPORTED_LANGUAGES = ("en", "he")
+
+
+def language_for(artist_id, post_type=None, requested=None):
+    """"en" / "he", או None אם לאמן אין הגדרת שפה (ואז לא אוכפים כלום, כמו קודם)"""
+    if requested in SUPPORTED_LANGUAGES:
+        return requested
+    config = load_artist(artist_id).get("language") or {}
+    by_type = config.get("by_type") or {}
+    if by_type.get(post_type) in SUPPORTED_LANGUAGES:
+        return by_type[post_type]
+    default = config.get("default")
+    return default if default in SUPPORTED_LANGUAGES else None

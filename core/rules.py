@@ -17,6 +17,9 @@ FACT_MARK = "עובדה על השיר (האמן בחר מהמחקר):"
 MAX_HASHTAGS = 5
 # נושא אימון "חשוף", בלי פרט מהאמן: "קאבר בס ל-Nightmare של Avenged Sevenfold"
 BARE_COVER = re.compile(r"^קאבר בס ל-?\s*(?P<song>.+?)\s+של\s+(?P<artist>.+?)\s*$")
+# שפת הפוסט, כשורה בנושא שהכותב מקבל: "שפת הפוסט: English"
+LANG_MARK = "שפת הפוסט:"
+LANG_NAMES = {"en": "English", "he": "Hebrew"}
 # הסוף של שורת קרדיט. מקום אחד: גם credit_line בונה איתו וגם הבוט מזהה איתו
 # (האמן ביקש בלי פסיק לפני "bass cover", 24.12)
 CREDIT_SUFFIX = " bass cover."
@@ -30,10 +33,48 @@ def has_detail(song):
     return DETAIL_MARK in song or FACT_MARK in song
 
 
+def with_language(song, language):
+    """מוסיף לנושא את שורת השפה. לא נוגע אם כבר יש, או אם אין שפה"""
+    if not language or LANG_MARK in song:
+        return song
+    return f"{song.rstrip()}\n{LANG_MARK} {LANG_NAMES[language]}"
+
+
+def post_language(song):
+    """השפה שבנושא: "en" / "he", או None"""
+    for line in song.splitlines():
+        if line.startswith(LANG_MARK):
+            name = line[len(LANG_MARK):].strip()
+            return next((code for code, n in LANG_NAMES.items() if n == name), None)
+    return None
+
+
+def strip_meta(song):
+    """הנושא בלי שורות שהן הוראות למערכת (שפה), בשביל בדיקות שמסתכלות על התוכן"""
+    return "\n".join(line for line in song.splitlines() if not line.startswith(LANG_MARK))
+
+
+def text_language(text):
+    """באיזו שפה הטקסט כתוב, לפי רוב המילים. None אם אין מילים, או תיקו.
+
+    מילים ולא אותיות: פוסט בעברית עם שמות באנגלית ("ג'אם על Exile של TesseracT")
+    יש בו יותר אותיות לטיניות (14 מול 7), אבל רוב המילים בעברית (3 מול 2).
+    תיקו = לא בטוחים, אז לא אוכפים: עדיף לפספס מאשר לשלוח לתיקון פוסט תקין"""
+    hebrew = latin = 0
+    for word in text.split():
+        if any("\u0590" <= c <= "\u05ff" for c in word):
+            hebrew += 1
+        elif any(c.isascii() and c.isalpha() for c in word):
+            latin += 1
+    if hebrew == latin:
+        return None
+    return "he" if hebrew > latin else "en"
+
+
 def credit_line(song):
     """אם הנושא הוא רק "קאבר בס ל-X של Y", הפוסט הוא שורת קרדיט שנבנית בקוד.
     בלי פרט מהאמן אין לסוכן מה להגיד, וכל משפט נוסף שהוא כותב הוא מילוי (הסט הראה 3 מתוך 6)"""
-    match = BARE_COVER.match(song.strip())
+    match = BARE_COVER.match(strip_meta(song).strip())
     if not match:
         return None
     return f"{match['song']} by {match['artist']}{CREDIT_SUFFIX}"
@@ -62,7 +103,10 @@ def artist_words(song):
     פרט בעברית עדיין עובר לסוכן, כי צריך לכתוב אותו באנגלית"""
     if DETAIL_MARK not in song:
         return None
-    words = song.split(DETAIL_MARK, 1)[1]
+    if post_language(song) == "he":
+        # פרט באנגלית לפוסט בעברית: הסוכן צריך לכתוב, לא להעתיק
+        return None
+    words = strip_meta(song.split(DETAIL_MARK, 1)[1])
     # "מה האמן אמר (על השאלה: ...): הפרט" -> הפרט. מפצלים על ": " האחרון של התווית
     words = words.split("): ", 1)[1] if words.lstrip().startswith("(") and "): " in words else words.lstrip(": ")
     words = words.strip()
@@ -86,9 +130,12 @@ def looks_like_caption(text):
     return latin > hebrew and len(text.split()) >= 6
 
 
-def check_text(text, hashtags, rules, detail):
-    """מחזיר את רשימת הכללים שהטקסט הפר. ריקה = עבר"""
+def check_text(text, hashtags, rules, detail, language=None):
+    """מחזיר את רשימת הכללים שהטקסט הפר. ריקה = עבר.
+    language: השפה שהפוסט חייב להיות בה. כלל בקוד, לא רק בקשה בפרומפט"""
     problems = []
+    if language and text_language(text) not in (None, language):
+        problems.append(f"language:{LANG_NAMES[language]}")
     low = text.lower()
     for phrase in rules.get("banned_phrases", []):
         if phrase.lower() in low:
@@ -179,11 +226,11 @@ def ungrounded(text, sources):
     return list(dict.fromkeys(missing))  # בלי כפילויות, בסדר ההופעה
 
 
-def violations(drafts, rules, detail):
+def violations(drafts, rules, detail, language=None):
     """{style: [problems]} רק לגרסאות שהפרו משהו"""
     found = {}
     for v in drafts["versions"]:
-        problems = check_text(v["text"], drafts.get("hashtags", []), rules, detail)
+        problems = check_text(v["text"], drafts.get("hashtags", []), rules, detail, language)
         if problems:
             found[v["style"]] = problems
     return found

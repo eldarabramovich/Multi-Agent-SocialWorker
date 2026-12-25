@@ -19,8 +19,10 @@ from telegram.ext import (
 )
 
 from agents.intake import build_topic, parse_message, question_text
-from core.rules import is_credit_line
-from core.artists import ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, load_artist, questions_for, styles_for
+from core.rules import is_credit_line, with_language
+from core.artists import (
+    ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, language_for, load_artist, questions_for, styles_for,
+)
 from core.memory import load_memory, training_progress
 from core.references import TAGS, add_reference, load_references, split_bulk, update_reference
 from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs
@@ -167,6 +169,9 @@ async def start_pipeline(message, chat_id, song, practice=False):
         # כדי שהבוט ימשיך לנשום בזמן ההמתנה. הוא רץ עד שהגרף עוצר לאדם (waiting)
         # האמן נקבע לפי מי שכותב: ה-chat_id שלו מופיע ב-artist.json של אמן אחד
         artist_id = artist_for_chat(chat_id) or DEFAULT_ARTIST
+        # שפת הפוסט: אם /new כבר קבע (בקשה מפורשת או סוג פוסט), with_language לא נוגע.
+        # אחרת (/practice, גיבוי): שפת ברירת המחדל של האמן
+        song = with_language(song, language_for(artist_id))
         event, data = await asyncio.to_thread(last_event, stream_pipeline(song, artist_id))
     except Exception as e:
         # ההרצה כבר נרשמה בטבלת runs עם status='error'. כאן רק מודיעים למשתמש
@@ -424,8 +429,14 @@ async def got_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return ASK_DETAILS
 
     intake = context.user_data.pop("intake", None)
-    await run_new(update, context, build_topic(intake, topic) if intake else topic)
+    await run_new(update, context, topic_for(intake, topic, artist_id) if intake else topic)
     return ConversationHandler.END
+
+
+def topic_for(intake, original, artist_id):
+    """הנושא לכותב, כולל השפה: בקשה מפורשת > לפי סוג הפוסט > ברירת המחדל של האמן"""
+    language = language_for(artist_id, intake["type"], intake.get("language"))
+    return with_language(build_topic(intake, original), language)
 
 
 async def got_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -439,7 +450,7 @@ async def got_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
         result = await asyncio.to_thread(parse_message, combined, artist_id)
         if result is not None:
             log.info(f"Intake after answer: type={result['type']} missing={result['missing']}")
-            await run_new(update, context, build_topic(result, combined))
+            await run_new(update, context, topic_for(result, combined, artist_id))
             return ConversationHandler.END
     # גיבוי: ההתנהגות הישנה
     await run_new(update, context, topic + "\nמה האמן אמר: " + answer)
@@ -449,7 +460,8 @@ async def got_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def skip_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
     intake = context.user_data.pop("intake", None)
     topic = context.user_data["topic"]
-    await run_new(update, context, build_topic(intake, topic) if intake else topic)
+    artist_id = current_artist(update.effective_chat.id)
+    await run_new(update, context, topic_for(intake, topic, artist_id) if intake else topic)
     return ConversationHandler.END
 
 

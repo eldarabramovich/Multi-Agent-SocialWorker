@@ -42,7 +42,7 @@ def test_jam_message_needs_no_question():
     result = intake.parse_message(JAM, "eldar", client=fake)
     assert result == {"type": "jam",
                       "slots": {"what": "ג'אם על טראק רנדומלי", "technique": "סלאפ"},
-                      "missing": []}
+                      "missing": [], "language": None}
 
 
 def test_live_without_date_reports_missing():
@@ -133,6 +133,14 @@ def test_build_topic_cover_without_artist_falls_back_to_message():
     result = {"type": "cover", "slots": {"song": "Exile"}, "missing": ["original_artist"]}
     topic = intake.build_topic(result, "קאבר ל-Exile")
     assert topic.startswith("סוג פוסט: קאבר") and credit_line(topic) is None
+
+
+@pytest.mark.parametrize("answer_language, expected", [("he", "he"), ("en", "en"), ("none", None), (None, None)])
+def test_explicit_language_request(answer_language, expected):
+    answer = {"type": "live", "slots": [{"name": "venue", "value": "גריי"}, {"name": "date", "value": "הלילה"}]}
+    if answer_language is not None:
+        answer["language"] = answer_language
+    assert intake.parse_message("הופעה הלילה בגריי, בעברית", "eldar", client=FakeClient(answer))["language"] == expected
 
 
 def test_request_uses_schema_from_catalog():
