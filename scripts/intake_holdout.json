@@ -1,0 +1,17 @@
+{
+  "note": "סט holdout: הודעות שלא נוגעים בהן בזמן כוונון הפרומפט. הפרומפט כוונן מול intake_cases.json, ולכן 100% שם יכול להיות overfitting. כאן בודקים אם השיפור כללי. אם משהו נכשל כאן ומתקנים לפיו את הפרומפט, ההודעה הזאת כבר לא holdout: מעבירים אותה ל-intake_cases.json וכותבים חדשה במקומה",
+  "cases": [
+    {"text": "סשן באולפן עם המתופף, מקליטים דמו", "type": "behind", "missing": []},
+    {"text": "unboxing של מגבר חדש", "type": "behind", "missing": []},
+    {"text": "cover of Schism by Tool", "type": "cover", "missing": []},
+    {"text": "קאבר ל-Bleed", "type": "cover", "missing": ["original_artist"]},
+    {"text": "הופעה בשבת בבארבי", "type": "live", "missing": []},
+    {"text": "we're playing next Friday", "type": "live", "missing": ["venue"]},
+    {"text": "הופעה מחר בלבונטין, באנגלית", "type": "live", "missing": [], "language": "en"},
+    {"text": "אני מנגן עם פיק במקום אצבעות, ניסוי", "type": "jam", "missing": []},
+    {"text": "תרגול", "type": "jam", "missing": ["what"]},
+    {"text": "ג'אם עם חבר ברחוב", "type": "jam", "missing": []},
+    {"text": "השיר שלי 'גלים' בחוץ, בעברית", "type": "release", "missing": [], "language": "he"},
+    {"text": "new single dropping soon", "type": "release", "missing": ["title"]}
+  ]
+}

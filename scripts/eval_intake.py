@@ -14,7 +14,16 @@
 
 מה חשוב יותר? recall: שאלה מיותרת עולה לאמן שנייה, פרט חסר עולה פוסט עם המצאה.
 
-הפעלה:  python -m scripts.eval_intake eldar      (20 קריאות, בערך 2 סנט)
+שני סטים:
+  intake_cases.json    סט הכוונון: הפרומפט שופר מולו, אז 100% שם הוא לא הוכחה
+  intake_holdout.json  סט holdout: לא מכווננים מולו. אם גם כאן הציון גבוה, השיפור כללי
+                       ולא overfitting. הודעה שתיקנו לפיה את הפרומפט עוברת לסט הכוונון
+
+הודעה עם "language" בתווית בודקת גם זיהוי של בקשה מפורשת לשפה ("בעברית").
+
+הפעלה:
+  python -m scripts.eval_intake eldar             סט הכוונון (בערך 2 סנט)
+  python -m scripts.eval_intake eldar --holdout   סט ה-holdout
 """
 import csv
 import json
@@ -27,6 +36,7 @@ from core.logger import new_run_id
 from core.utils import output_path
 
 CASES_PATH = Path(__file__).with_name("intake_cases.json")
+HOLDOUT_PATH = Path(__file__).with_name("intake_holdout.json")
 
 
 def ratio(good, total):
@@ -34,8 +44,12 @@ def ratio(good, total):
 
 
 def main():
-    artist_id = sys.argv[1] if len(sys.argv) > 1 else "eldar"
-    cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))["cases"]
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    holdout = "--holdout" in sys.argv
+    artist_id = args[0] if args else "eldar"
+    path = HOLDOUT_PATH if holdout else CASES_PATH
+    cases = json.loads(path.read_text(encoding="utf-8"))["cases"]
+    print(f"set: {path.name} ({len(cases)} messages)")
     run_id = new_run_id()
     rows = []
     for i, case in enumerate(cases, 1):
@@ -54,6 +68,9 @@ def main():
             "should_ask": bool(case["missing"]),
             "would_ask": bool(got_missing) if result else None,
             "slots": json.dumps(result["slots"], ensure_ascii=False) if result else "",
+            # רק להודעות שבהן ביקשו שפה במפורש. בשאר אין מה לבדוק
+            "language_expected": case.get("language", ""),
+            "language_got": (result.get("language") or "") if result else "",
         })
         print(f"{i:2}/{len(cases)} type={got_type} missing={got_missing}")
 
@@ -69,6 +86,15 @@ def main():
     print(f"ask recall:     {ratio(len(asked_and_needed), len(needed))}")
     exact = sum(sorted(r["missing_got"]) == sorted(r["missing_expected"]) for r in ok)
     print(f"exact missing:  {ratio(exact, len(ok))}")
+    asked_language = [r for r in ok if r["language_expected"]]
+    if asked_language:
+        good = sum(r["language_got"] == r["language_expected"] for r in asked_language)
+        print(f"language asked: {ratio(good, len(asked_language))}")
+    # הכיוון ההפוך: הודעה בעברית בלי בקשה לא אמורה להחזיר "he"
+    false_language = [r for r in ok if not r["language_expected"] and r["language_got"]]
+    if false_language:
+        print(f"language false alarms: {len(false_language)} "
+              f"(cases {', '.join(str(r['case']) for r in false_language)})")
     if failed:
         print(f"failed calls:   {failed} of {len(rows)} - not counted. Rerun for real numbers")
     for r in ok:
@@ -78,7 +104,8 @@ def main():
             # המשבצות שהמודל מילא: בלי זה צריך לפתוח את ה-CSV כדי להבין למה
             print(f"         slots={r['slots']}")
 
-    out = output_path(f"intake_eval_{artist_id}_{datetime.now():%Y%m%d-%H%M}.csv")
+    name = "holdout" if holdout else "eval"
+    out = output_path(f"intake_{name}_{artist_id}_{datetime.now():%Y%m%d-%H%M}.csv")
     with open(out, "w", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()

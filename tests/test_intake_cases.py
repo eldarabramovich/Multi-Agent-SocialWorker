@@ -10,8 +10,9 @@ import pytest
 
 from core.post_types import load_catalog, missing_required
 
-CASES = json.loads((Path(__file__).parent.parent / "scripts" / "intake_cases.json")
-                   .read_text(encoding="utf-8"))["cases"]
+SCRIPTS = Path(__file__).parent.parent / "scripts"
+CASES = json.loads((SCRIPTS / "intake_cases.json").read_text(encoding="utf-8"))["cases"]
+HOLDOUT = json.loads((SCRIPTS / "intake_holdout.json").read_text(encoding="utf-8"))["cases"]
 
 
 def test_enough_cases_of_every_type():
@@ -26,8 +27,20 @@ def test_both_asking_and_not_asking_are_covered():
     assert any(not c["missing"] for c in CASES)
 
 
-@pytest.mark.parametrize("case", CASES, ids=[c["text"][:20] for c in CASES])
+def test_holdout_covers_every_type():
+    types = [c["type"] for c in HOLDOUT]
+    for name in load_catalog():
+        assert types.count(name) >= 2, f"holdout has only {types.count(name)} cases of '{name}'"
+
+
+def test_holdout_does_not_overlap_tuning_set():
+    # הודעה שנמצאת בשני הסטים היא לא holdout: כבר כווננו מולה
+    assert not {c["text"] for c in HOLDOUT} & {c["text"] for c in CASES}
+
+
+@pytest.mark.parametrize("case", CASES + HOLDOUT, ids=[c["text"][:20] for c in CASES + HOLDOUT])
 def test_labels_match_catalog(case):
+    assert case.get("language") in (None, "en", "he")
     required = load_catalog()[case["type"]]["required"]
     assert set(case["missing"]) <= set(required), "missing must list only required slots"
     # התווית עקבית עם הקוד: אם כל החובה חסרה, missing_required מסכים
