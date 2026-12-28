@@ -1,0 +1,25 @@
+{
+  "note": "סט בדיקות לכל סוג פוסט שהוא לא קאבר. ההודעות הומצאו בשביל הבדיקה. must_mention: כל רשימה היא פרט אחד, ומספיק שאחת מהאפשרויות מופיעה בפוסט",
+  "cases": [
+    {"type": "release", "message": "שיר מקורי חדש שלי, Low Tide, יוצא ביום שישי. כתבתי אותו על הבס באמצע הלילה",
+     "must_mention": [["low tide"], ["friday"]]},
+    {"type": "release", "message": "הסינגל Glass Engine יצא היום. כתבנו אותו שלושה אנשים בחדר חזרות אחד",
+     "must_mention": [["glass engine"], ["three", "3 "]]},
+    {"type": "live", "message": "מופיע ביום חמישי ב-Barby בתל אביב עם הלהקה",
+     "must_mention": [["barby"], ["thursday"]]},
+    {"type": "live", "message": "הופעה בשבת ב-Levontin 7, תכתוב בעברית", "language": "he",
+     "must_mention": [["levontin", "לבונטין"], ["שבת"]]},
+    {"type": "jam", "message": "אני עושה ג'אם על טראק רנדומלי ומשתמש בטכניקת סלאפ",
+     "must_mention": [["slap"]]},
+    {"type": "jam", "message": "תרגול טאפינג בשתי ידיים במשקל 7/8",
+     "must_mention": [["tapping", "tapped"], ["7/8", "seven"]]},
+    {"type": "behind", "message": "מחליף מיתרים לבס לפני חזרה",
+     "must_mention": [["string"], ["rehears", "practice"]]},
+    {"type": "behind", "message": "מקליט בס בבית עם דיסטורשן של Darkglass",
+     "must_mention": [["darkglass"], ["record", "track"]]},
+    {"type": "other", "message": "הגעתי ל-1000 עוקבים, תודה לכולם",
+     "must_mention": [["1000", "1,000", "1k", "thousand"], ["thank"]]},
+    {"type": "other", "message": "post about my new bass, just got it today",
+     "must_mention": [["new bass"]]}
+  ]
+}

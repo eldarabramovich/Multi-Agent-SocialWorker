@@ -32,6 +32,7 @@ make up       # docker compose up -d --build: בוט + דשבורד (localhost:8
 make down
 make logs     # לוגים של הבוט
 python -m scripts.eval_intake eldar            # מדידת סוכן הקליטה על סט הכוונון
+python -m scripts.golden_types eldar            # הכותב על כל סוגי הפוסטים שאינם קאבר (כ-2 סנט)
 python -m scripts.eval_intake eldar --holdout  # על ה-holdout. מקרה שתיקנו לפיו עובר לסט הכוונון
 ```
 הדשבורד רץ ב-Docker, וה-image מחזיק עותק של הקוד. שינוי בקוד מופיע בדשבורד רק אחרי `make up`.
@@ -91,4 +92,4 @@ CI ב-GitHub Actions: lint, אז pytest, אז docker build + smoke test של `im
 - **`make` לא עובד:** מריצים בחלון רגיל, לא בחלון אדמין.
 
 ## איפה אנחנו (28.12)
-**שלב 6, הכללת המוצר לכל אמן.** האונבורדינג עובד באתר ובטלגרם (`/onboard`), עם contract test וקישור הזמנה. הצעד הבא: ניסיון בטלגרם אמיתי, ואחר כך מדידת כיסוי של הקטלוג (6.1) ו-golden set לכל סוג פוסט (6.5). הפירוט ב-`docs/ROADMAP.md`.
+**שלב 6, הכללת המוצר לכל אמן.** האונבורדינג עובד באתר ובטלגרם (`/onboard`), עם contract test וקישור הזמנה. הצעד הבא: ניסיון בטלגרם אמיתי, תיקון שלושת הממצאים מה-golden set לסוגים (6.5), ומדידת כיסוי של הקטלוג (6.1). הפירוט ב-`docs/ROADMAP.md`.
