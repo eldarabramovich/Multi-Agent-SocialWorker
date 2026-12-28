@@ -1,0 +1,26 @@
+{
+  "note": "שאלות האונבורדינג: מאמן חדש ל-artist.json ול-profile.md. הסדר כאן הוא סדר השאלות. when = השאלה נשאלת רק אם תשובה קודמת מתאימה",
+  "questions": [
+    {"id": "name", "kind": "text", "required": true,
+     "prompt": "איך קוראים לך, או לפרויקט? (השם שיופיע בפוסטים)"},
+    {"id": "instagram", "kind": "handle", "required": true,
+     "prompt": "מה שם המשתמש שלך באינסטגרם? (למשל @ldbass37)"},
+    {"id": "role", "kind": "choice", "required": true,
+     "prompt": "מה התפקיד שלך?",
+     "options": [{"value": "singer", "label": "זמר/ת"},
+                 {"value": "player", "label": "נגן/ית"},
+                 {"value": "producer", "label": "מפיק/ה"}]},
+    {"id": "instrument", "kind": "text", "required": true, "when": {"role": "player"},
+     "prompt": "על איזה כלי?"},
+    {"id": "genre", "kind": "text", "required": true,
+     "prompt": "באיזה ז'אנר? (במילים שלך, למשל \"מטאלקור ופרוג\")"},
+    {"id": "language", "kind": "choice", "required": true,
+     "prompt": "באיזו שפה הפוסטים שלך, בדרך כלל? (אפשר לשנות לכל פוסט בנפרד)",
+     "options": [{"value": "en", "label": "אנגלית"},
+                 {"value": "he", "label": "עברית"}]},
+    {"id": "examples", "kind": "examples", "required": true, "min": 3,
+     "prompt": "הדבק 3 עד 10 כיתובים שכתבת בעבר ואתה אוהב. שורה ריקה בין כיתוב לכיתוב"},
+    {"id": "never", "kind": "list", "required": false,
+     "prompt": "מילים או ביטויים שאתה אף פעם לא היית כותב? (מופרדים בפסיק. אפשר לדלג)"}
+  ]
+}
