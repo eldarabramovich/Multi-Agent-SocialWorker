@@ -24,6 +24,11 @@
     {"type": "other", "message": "הגעתי ל-1000 עוקבים, תודה לכולם",
      "must_mention": [["1000", "1,000", "1k", "thousand"], ["thank"]]},
     {"type": "other", "message": "post about my new bass, just got it today",
-     "must_mention": [["new bass"]]}
+     "must_mention": [["new bass"]]},
+    {"type": "release", "message": "משהו חדש שלי יוצא בקרוב, עוד לא מגלה את השם",
+     "must_mention": [["soon", "coming"]], "must_not": ["out now", "out today"]},
+    {"type": "jam", "message": "ג'אם פאנק. על המסך כתוב: when the drummer is late",
+     "must_mention": [["funk"]], "must_not": ["when the drummer is late"],
+     "slots": {"what": "ג'אם פאנק", "hook": "when the drummer is late"}}
   ]
 }

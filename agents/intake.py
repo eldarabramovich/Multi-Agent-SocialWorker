@@ -22,7 +22,7 @@ from core.artists import load_artist
 from core.facts import WHEN, facts_line
 from core.logger import log_call, log_error, new_run_id
 from core.post_types import load_catalog, missing_required, question_for
-from core.rules import DETAIL_MARK, TYPE_MARK
+from core.rules import DETAIL_MARK, HOOK_MARK, TYPE_MARK
 
 load_dotenv()
 
@@ -92,6 +92,9 @@ def system_prompt(role="default"):
 - מלא רק משבצות שהמידע עליהן כתוב בהודעה. אל תנחש ואל תשלים.
 - המשבצות song, title ו-venue הן שמות: מלא אותן רק אם השם עצמו כתוב. "שיר של Tesseract" או "סינגל חדש" זה לא שם, אז השאר ריק.
 - המשבצת what היא תיאור, לא שם: כל תיאור של מה שהאמן עשה או מה רואים בסרטון ממלא אותה, גם בלי שמות ("ג'אם על טראק רנדומלי", "מראה את הפדלבורד").
+- release כולל גם שיר שעוד לא יצא: "משהו חדש בקרוב", "מחר יוצא". מתי הוא יוצא: date.
+- with: רק מי שעשה את זה יחד עם האמן. הלהקה או האמן המקורי של קאבר הם לא with.
+- hook: רק טקסט שהאמן אמר שכתוב על הסרטון עצמו, מילה במילה. בלי זה, אל תמלא.
 - זמן יחסי הוא תאריך: "הלילה", "מחר", "ביום חמישי", "בשבת", "next Friday" ממלאים את date.
 - language: רק אם האמן ביקש במפורש שפה לפוסט ("בעברית", "באנגלית", "in Hebrew"). השפה שבה ההודעה כתובה היא לא בקשה: אז none.
 - slots היא רשימה של זוגות name ו-value. משבצת שלא מופיעה בהודעה: אל תכלול אותה ברשימה בכלל.
@@ -148,6 +151,19 @@ def question_text(result, role="default"):
     return " ".join(question_for(result["type"], slot, role) for slot in result["missing"])
 
 
+def partner_text(partner):
+    """השותף, בשפה שבה נכתב: פרט שכולו באנגלית נכנס לפוסט כמו שהוא (artist_words)"""
+    if not partner:
+        return None
+    hebrew = any("\u0590" <= c <= "\u05ff" for c in partner)
+    return f"עם {partner}" if hebrew else f"with {partner}"
+
+
+def hook_line(slots):
+    hook = " ".join((slots.get("hook") or "").split())
+    return f"\n{HOOK_MARK} {hook}" if hook else ""
+
+
 def build_topic(result, original):
     """הנושא שהכותב מקבל, מתוך מה שסוכן הקליטה הבין.
 
@@ -160,10 +176,13 @@ def build_topic(result, original):
     post, slots = result["type"], result["slots"]
     if post == "cover" and slots.get("song") and slots.get("original_artist"):
         topic = f"קאבר בס ל-{slots['song']} של {slots['original_artist']}"
-        twist = slots.get("twist")
-        return f"{topic}\n{DETAIL_MARK}: {twist}" if twist else topic
+        # ההודעה המקורית לא עוברת כאן, אז כל פרט שהאמן נתן חייב להיכנס במפורש
+        details = [d for d in (slots.get("twist"), partner_text(slots.get("with"))) if d]
+        if details:
+            topic += f"\n{DETAIL_MARK}: {', '.join(details)}"
+        return topic + hook_line(slots)
     spec = load_catalog()[post]
-    topic = f"{TYPE_MARK} {spec['label']}\n{DETAIL_MARK}: {original.strip()}"
+    topic = f"{TYPE_MARK} {spec['label']}\n{DETAIL_MARK}: {original.strip()}{hook_line(slots)}"
     # הפרטים שהפוסט חייב להזכיר (המקום, היום, שם השיר), אם סוכן הקליטה מצא אותם
     facts = facts_line([(WHEN if s == "date" else "") + slots[s] for s in spec.get("must_appear", []) if slots.get(s)])
     return f"{topic}\n{facts}" if facts else topic

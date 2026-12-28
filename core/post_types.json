@@ -11,19 +11,22 @@
         "player": "מה עשית אחרת בחלק שלך?",
         "singer": "מה מיוחד בביצוע שלך?",
         "producer": "מה שינית בהפקה?"
-      }
+      },
+      "with": "עם מי עשית את זה?",
+      "hook": "מה כתוב על המסך בסרטון? (בדיחה, אתגר)"
     },
     "song_researcher": true
   },
   "release": {
-    "label": "שיר מקורי / שחרור",
+    "label": "שיר מקורי / שחרור / יוצא בקרוב",
     "required": {
       "title": "איך קוראים לשיר?"
     },
-    "must_appear": ["title"],
+    "must_appear": ["title", "date"],
     "optional": {
       "about": "על מה הוא?",
-      "credits": "מי עוד השתתף?"
+      "date": "מתי הוא יוצא?",
+      "with": "מי עוד השתתף?"
     },
     "song_researcher": false
   },
@@ -50,12 +53,15 @@
         "singer": "על מה עבדת בקול?",
         "producer": "באיזה כלי או סאונד השתמשת?"
       },
-      "feel": "איך זה הרגיש?"
+      "feel": "איך זה הרגיש?",
+      "with": "עם מי עשית את זה?",
+      "hook": "מה כתוב על המסך בסרטון? (בדיחה, אתגר)"
     },
     "song_researcher": false,
     "satisfied_by": {
       "what": [
-        "technique"
+        "technique",
+        "with"
       ]
     }
   },
@@ -66,7 +72,8 @@
     },
     "optional": {
       "where": "איפה זה? (אולפן, חזרה, בבית)",
-      "gear": "איזה ציוד רואים?"
+      "gear": "איזה ציוד רואים?",
+      "with": "מי עוד שם?"
     },
     "song_researcher": false,
     "satisfied_by": {
@@ -80,7 +87,9 @@
     "required": {
       "about": "על מה הפוסט?"
     },
-    "optional": {},
+    "optional": {
+      "with": "עם מי?"
+    },
     "song_researcher": false
   }
 }

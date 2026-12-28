@@ -23,6 +23,24 @@ def test_string_count_is_caught_in_both_languages(text):
     assert any(p.startswith("pattern:") for p in check_text(text, [], RULES, detail=True))
 
 
+@pytest.mark.parametrize("text", [
+    "The low end is the part I'm most locked into.",
+    "A big low-end groove tonight",
+    "הבס שלי יושב בקו הנמוך של כל הסט",      # אותו ביטוי, בתרגום מילולי
+    "והקו התחתון מחזיק את הערב",
+])
+def test_low_end_is_banned(text):
+    # אלדר, 28.12: המודל משתמש בביטוי לא בהקשר הנכון
+    assert any(p.startswith("pattern:") for p in check_text(text, [], RULES, detail=True))
+
+
+def test_the_profile_does_not_teach_what_the_rules_ban():
+    # הדוגמה בפרופיל כללה "The low end gives...", אז הכותב למד אותה ממנה
+    profile = (Path(__file__).parent.parent / "data" / "artists" / "eldar" / "profile.md").read_text(encoding="utf-8")
+    example = profile.split("## דוגמה לפוסט שהוא אישר")[1].split("\n", 1)[1].strip()
+    assert example and check_text(example, [], RULES, detail=True) == []
+
+
 def test_plain_hebrew_post_passes():
     assert check_text("יוצא לבמה הלילה בגריי תל אביב", [], RULES, detail=True) == []
 

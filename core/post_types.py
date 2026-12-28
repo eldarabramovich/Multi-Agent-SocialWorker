@@ -9,7 +9,7 @@
   optional  משפר את הפוסט, אבל לא שואלים עליו אם חסר
   satisfied_by  משבצת רשות שמספיקה במקום משבצת חובה: בג'אם, "פיק במקום אצבעות"
             (technique) כבר אומר מה עשית, גם אם what ריק. בלי זה הבוט שאל שאלה מיותרת
-  must_appear  משבצות חובה שהפוסט עצמו חייב להזכיר (core/facts.py). רק שמות וזמנים, לא תיאורים
+  must_appear  משבצות שהפוסט עצמו חייב להזכיר, אם הן מולאו (core/facts.py). רק שמות וזמנים, לא תיאורים
 
 other: רשת ביטחון. כשאף סוג לא מתאים, הסוכן בוחר other במקום להכניס פוסט בכוח
 לסוג הקרוב (ואז לשאול עליו שאלות לא קשורות). כל other הוא אות: סוג פוסט שאולי חסר בקטלוג.
@@ -54,9 +54,9 @@ def _validate(name, spec):
                 raise PostTypeError(f"'{name}.{slot}' has unknown roles: {sorted(unknown)}")
         elif not isinstance(question, str) or not question.strip():
             raise PostTypeError(f"'{name}.{slot}' needs a question")
-    unknown = set(spec.get("must_appear", [])) - set(spec["required"])
+    unknown = set(spec.get("must_appear", [])) - set(spec["required"]) - set(spec.get("optional", {}))
     if unknown:
-        raise PostTypeError(f"'{name}': must_appear has slots that are not required: {sorted(unknown)}")
+        raise PostTypeError(f"'{name}': must_appear has unknown slots: {sorted(unknown)}")
     for slot, alternatives in spec.get("satisfied_by", {}).items():
         if slot not in spec["required"]:
             raise PostTypeError(f"'{name}': satisfied_by '{slot}' is not a required slot")

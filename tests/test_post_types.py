@@ -39,6 +39,8 @@ def test_satisfied_by_counts_as_filled():
     # holdout 25.12: "מנגן עם פיק במקום אצבעות" -> technique בלבד, והבוט שאל "מה עשית?"
     assert pt.missing_required("jam", {"technique": "פיק במקום אצבעות"}) == []
     assert pt.missing_required("behind", {"gear": "הפדלבורד החדש"}) == []
+    # holdout 28.12: "ג'אם עם חבר ברחוב" -> with בלבד, אחרי שהמשבצת with נוספה
+    assert pt.missing_required("jam", {"with": "חבר"}) == []
 
 
 def test_satisfied_by_is_narrow():

@@ -29,6 +29,7 @@
 - לא להעתיק את המבנה של הדוגמה למטה. כל פוסט נפתח אחרת.
 - לתאר רק את מה שיש בתיאור. אם כתוב "רק הריף של הפתיחה", לא לכתוב כאילו ניגן את כל השיר.
 - בלי שום משפט שמבקש מהקהל לעשות משהו: להגיב, לכתוב בתגובות, לספר, לעקוב, לשתף או להקשיב. לא משנה איך זה מנוסח.
+- בלי הביטוי "low end", וגם לא תרגום שלו ("הקו התחתון", "הקו הנמוך"). כשמדברים על הבס, כותבים "bass" או "בס".
 - לא לכתוב את המובן מאליו: לא "X is one of the bands I play", לא "one of the songs I wanted to try". הסרטון כבר אומר את זה.
 - אם בתיאור אין "מה האמן אמר": רק שורת קרדיט אחת, למשל "So Cold by Breaking Benjamin, bass cover." בלי שום משפט נוסף.
 - לא להמציא הופעות, שירים מקוריים, אלבומים, שיתופי פעולה או ציוד שלא הוזכר בתיאור.
@@ -40,7 +41,6 @@
 - עד 5 האשטאגים: השיר או האמן, #basscover (רק בקאבר), ז'אנר.
 - אלה מוסכמות של פורמט, לא הקול. את הטון קובעים הסעיפים למעלה והדוגמה למטה.
 
-## דוגמה לפוסט שהוא אישר
-Mona Lisa has been stuck in my head for a while, so I finally put it on bass.
-The low end gives the song a different feel than the original.
+## דוגמה לפוסט שהוא אישר (בלי הביטויים שנאסרו אחר כך)
+Mona Lisa has been stuck in my head, so I finally put it on bass.
 Still one of my favorite Panic! at the Disco songs to play.

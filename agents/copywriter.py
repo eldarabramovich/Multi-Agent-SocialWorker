@@ -93,13 +93,16 @@ def system_prompt(artist_id):
 
 def build_user_message(song, research=None, previous=None, feedback=None, memory=None, rejected_by_human=False):
     from core.facts import required_facts
-    from core.rules import LANG_NAMES, post_language, strip_meta
+    from core.rules import HOOK_MARK, LANG_NAMES, post_language, strip_meta
     message = f"כתוב פוסט על:\n{strip_meta(song)}"
     language = post_language(song)
     if language:
         # השפה נקבעת בהגדרות האמן, לא לפי השפה של הנושא. אם הנושא בעברית והפוסט באנגלית: לתרגם
         message += (f"\n\nכתוב את כל שלוש הגרסאות ב-{LANG_NAMES[language]}, "
                     "גם אם הנושא או הפרט כתובים בשפה אחרת.")
+    if HOOK_MARK in song:
+        message += ("\n\nהטקסט על המסך כבר מופיע בסרטון, והקהל קורא אותו שם. הפוסט משלים אותו: "
+                    "אל תחזור עליו, אל תתרגם אותו ואל תסביר את הבדיחה.")
     facts = required_facts(song)
     if facts:
         message += f"\n\nבכל אחת משלוש הגרסאות חייבים להופיע הפרטים האלה, בשפת הפוסט: {', '.join(facts)}."

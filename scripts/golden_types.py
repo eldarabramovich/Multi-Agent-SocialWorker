@@ -45,6 +45,7 @@ def check(case, text, hashtags, rules, language):
         problems.append("echoed_request")
     low = text.lower()
     problems += [f"missing:{options[0]}" for options in case["must_mention"] if not any(o in low for o in options)]
+    problems += [f"must_not:{phrase}" for phrase in case.get("must_not", []) if phrase in low]
     return problems
 
 

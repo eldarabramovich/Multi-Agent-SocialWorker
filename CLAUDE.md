@@ -53,7 +53,7 @@ CI ב-GitHub Actions: lint, אז pytest, אז docker build + smoke test של `im
 - **`bot/main.py`**: adapter לטלגרם (`/new`, `/practice`, אישור, עריכה ודחייה, כפתור 🔁 להחלפת שפה). **`bot/onboarding.py`**: `/onboard` ו-`/invite <artist_id>`.
 - **`dashboard/`**: Streamlit. `app.py` (NOC), `pages/`: Insights, Run, Publish, Onboarding.
 - **`decisions/`**: ADRs.
-- **`docs/ROADMAP.md`**: מפת הפיתוח. ראה למטה.
+- **`docs/ROADMAP.md`**: מפת הפיתוח. ראה למטה. **`docs/coverage_study.md`**: מחקר הכיסוי של הקטלוג.
 
 ### עקרונות הארכיטקטורה
 - **Ports and Adapters:** core אחד, ערוצים דקים (טלגרם, דשבורד, ובשלב 8 גם PWA). לוגיקה לא נכנסת ל-adapter.
@@ -94,4 +94,4 @@ CI ב-GitHub Actions: lint, אז pytest, אז docker build + smoke test של `im
 - **`make` לא עובד:** מריצים בחלון רגיל, לא בחלון אדמין.
 
 ## איפה אנחנו (28.12)
-**שלב 6, הכללת המוצר לכל אמן.** האונבורדינג עובד באתר ובטלגרם (`/onboard`), עם contract test וקישור הזמנה. הצעד הבא: ניסיון בטלגרם אמיתי, פרטים שהכותב ממציא בלי שם או מספר (6.5), ומדידת כיסוי של הקטלוג (6.1). הפירוט ב-`docs/ROADMAP.md`.
+**שלב 6, הכללת המוצר לכל אמן.** האונבורדינג עובד באתר ובטלגרם (`/onboard`), עם contract test וקישור הזמנה. הצעד הבא: ניסיון בטלגרם אמיתי, שורת קרדיט לפי כלי ולא "bass cover" קבוע (6.1) ופרטים שהכותב ממציא (6.5). הפירוט ב-`docs/ROADMAP.md`.

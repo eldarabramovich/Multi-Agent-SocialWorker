@@ -28,6 +28,7 @@
 import csv
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -52,8 +53,9 @@ def main():
     print(f"set: {path.name} ({len(cases)} messages)")
     run_id = new_run_id()
     rows = []
-    for i, case in enumerate(cases, 1):
-        result = parse_message(case["text"], artist_id, run_id=run_id)
+    with ThreadPoolExecutor(4) as pool:   # במקביל: אותן קריאות, פחות המתנה
+        results = list(pool.map(lambda c: parse_message(c["text"], artist_id, run_id=run_id), cases))
+    for i, (case, result) in enumerate(zip(cases, results), 1):
         got_type = result["type"] if result else None
         got_missing = result["missing"] if result else None
         rows.append({
@@ -68,6 +70,10 @@ def main():
             "should_ask": bool(case["missing"]),
             "would_ask": bool(got_missing) if result else None,
             "slots": json.dumps(result["slots"], ensure_ascii=False) if result else "",
+            # משבצות רשות שחייבות להימצא. missing לא מכסה אותן, כי הן רשות
+            "slots_not_found": [s for s in case.get("slots", []) if result and s not in result["slots"]],
+            # with ו-hook שהמודל מילא בלי שהתווית אומרת כך: לבדוק בעין אם זו המצאה
+            "slots_extra": [s for s in ("with", "hook") if result and s in result["slots"] and s not in case.get("slots", [])],
             # רק להודעות שבהן ביקשו שפה במפורש. בשאר אין מה לבדוק
             "language_expected": case.get("language", ""),
             "language_got": (result.get("language") or "") if result else "",
@@ -86,6 +92,13 @@ def main():
     print(f"ask recall:     {ratio(len(asked_and_needed), len(needed))}")
     exact = sum(sorted(r["missing_got"]) == sorted(r["missing_expected"]) for r in ok)
     print(f"exact missing:  {ratio(exact, len(ok))}")
+    labeled = sum(len(c.get("slots", [])) for c, result in zip(cases, results) if result)
+    if labeled:
+        lost = sum(len(r["slots_not_found"]) for r in rows)
+        print(f"optional slots: {ratio(labeled - lost, labeled)}")
+    for r in ok:
+        if r["slots_not_found"] or r["slots_extra"]:
+            print(f"  slots: case {r['case']} not found={r['slots_not_found']} extra={r['slots_extra']} got={r['slots']}")
     asked_language = [r for r in ok if r["language_expected"]]
     if asked_language:
         good = sum(r["language_got"] == r["language_expected"] for r in asked_language)

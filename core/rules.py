@@ -15,6 +15,8 @@ DETAIL_MARK = "מה האמן אמר"
 READY_MARK = "פוסט מוכן מהאמן:"
 # עובדה מחוקר השירים שהאמן בחר. היא כן פרט (אפשר לכתוב סביבה), אבל לא המילים של האמן
 FACT_MARK = "עובדה על השיר (האמן בחר מהמחקר):"
+# הטקסט שכבר מופיע על הסרטון (מם, אתגר). הפוסט משלים אותו, ולא מעתיק אותו
+HOOK_MARK = "הטקסט על המסך:"
 MAX_HASHTAGS = 5
 # נושא אימון "חשוף", בלי פרט מהאמן: "קאבר בס ל-Nightmare של Avenged Sevenfold"
 BARE_COVER = re.compile(r"^קאבר בס ל-?\s*(?P<song>.+?)\s+של\s+(?P<artist>.+?)\s*$")
@@ -34,7 +36,7 @@ def load_rules(artist_id):
 
 
 def has_detail(song):
-    return DETAIL_MARK in song or FACT_MARK in song
+    return any(mark in song for mark in (DETAIL_MARK, FACT_MARK, HOOK_MARK))
 
 
 def with_language(song, language):
@@ -131,7 +133,7 @@ def artist_words(song):
     הסוכן לא מוסיף לזה כלום. ראינו 3 פעמים ביום אחד שכל תוספת שלו היא זנב גנרי
     ("is what makes it fun to play", "Playing the low end is a blast", "all of it sitting on the low end").
     פרט בעברית עדיין עובר לסוכן, כי צריך לכתוב אותו באנגלית. גם בקשה לבוט עוברת אליו"""
-    if DETAIL_MARK not in song:
+    if DETAIL_MARK not in song or HOOK_MARK in song:
         return None
     if post_language(song) == "he":
         # פרט באנגלית לפוסט בעברית: הסוכן צריך לכתוב, לא להעתיק
