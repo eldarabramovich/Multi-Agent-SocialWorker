@@ -25,3 +25,40 @@ def test_string_count_is_caught_in_both_languages(text):
 
 def test_plain_hebrew_post_passes():
     assert check_text("יוצא לבמה הלילה בגריי תל אביב", [], RULES, detail=True) == []
+
+
+@pytest.mark.parametrize("text", [
+    "Follow me for more bass", "New riff tonight. Follow for more", "Don't forget to follow",
+    "Like and follow", "🎸 follow!", "Drop a follow", "Follow along for the next one", "Subscribe",
+    "Please follow my page",
+])
+def test_asking_for_a_follow_is_caught(text):
+    assert any(p.startswith("pattern:") for p in check_text(text, [], RULES, detail=True))
+
+
+@pytest.mark.parametrize("text", [
+    "שבת, לבונטין 7. תכתבו בתגובות אם תהיו שם.",   # עבר בלי שנתפס, 28.12
+    "ספרו לי על הבס הראשון שלכם",
+    "מחכה לתגובות שלכם",
+    "תעקבו בשביל עוד ריפים",
+])
+def test_asking_the_audience_in_hebrew_is_caught(text):
+    assert any(p.startswith("pattern:") for p in check_text(text, [], RULES, detail=True))
+
+
+@pytest.mark.parametrize("text", [
+    "כתבו את הריף הזה ב-2008",
+    "התגובה של הקהל בהופעה הייתה מטורפת",
+    "גם לכם משקלים מוזרים תקועים בראש?",            # שאלה אמיתית לבסיסטים: מותרת בפרופיל
+])
+def test_plain_hebrew_that_only_looks_like_a_request_passes(text):
+    assert check_text(text, [], RULES, detail=True) == []
+
+
+@pytest.mark.parametrize("text", [
+    "Seeing this many people follow along is a big deal to me.",   # אזעקת השווא מ-28.12
+    "The bass and the kick follow each other all the way.",
+    "My left hand has to follow the drums here.",
+])
+def test_follow_as_a_plain_verb_passes(text):
+    assert check_text(text, [], RULES, detail=True) == []

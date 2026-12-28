@@ -51,6 +51,29 @@ def test_hebrew_detail_goes_to_the_copywriter():
     assert artist_words(topic) is None
 
 
+@pytest.mark.parametrize("message", [
+    "post about my new bass, just got it today",
+    "Write a post about the slap jam I did today",
+    "please write me a caption for my studio day",
+    "can you make a short post on tonight's rehearsal",
+    "I need a post about Friday's show",
+])
+def test_request_in_english_goes_to_the_copywriter(message):
+    # הבאג מ-28.12: הבקשה לבוט התפרסמה כפוסט, מילה במילה
+    assert artist_words(f"סוג פוסט: אחר\n{DETAIL_MARK}: {message}") is None
+
+
+@pytest.mark.parametrize("words", [
+    "New bass day, got it this morning.",
+    "I write every riff on bass first.",
+    "Post-hardcore riff I made at home.",
+    "Can you hear the slap in the second verse?",
+    "Write the riff first, name the song later.",
+])
+def test_artist_words_that_only_look_like_a_request_stay(words):
+    assert artist_words(f"סוג פוסט: אחר\n{DETAIL_MARK}: {words}") == words
+
+
 def test_researched_fact_is_not_treated_as_the_artists_words():
     # עובדה מהמחקר היא לא המילים של האמן: הכותב בונה סביבה, לא מדביק אותה
     topic = f"{BARE}\n{FACT_MARK} The song stops abruptly at 8:11."

@@ -17,14 +17,12 @@ from pathlib import Path
 
 from agents.intake import build_topic
 from core.artists import language_for, load_artist
-from core.rules import check_text, load_rules, ungrounded, with_language
+from core.rules import check_text, is_request, load_rules, ungrounded, with_language
 from core.utils import output_path
 
 CASES_PATH = Path(__file__).with_name("golden_types.json")
 WORKERS = 4  # במקביל: פחות המתנה, ועדיין רחוק ממגבלת הקצב של ה-API
 CALLED_COVER = re.compile(r"\bcover\b|קאבר", re.I)
-# ההוראה לבוט הגיעה לפוסט כמו שהיא ("Post about my new bass")
-ECHOED_REQUEST = re.compile(r"^\W*(write|make|create)?\s*(me\s+)?(a\s+)?post about\b", re.I)
 
 
 def load_cases():
@@ -43,7 +41,7 @@ def check(case, text, hashtags, rules, language):
     problems = check_text(text, hashtags, rules, detail=True, language=language, cover=False)
     if CALLED_COVER.search(text):
         problems.append("called_cover")
-    if ECHOED_REQUEST.search(text):
+    if is_request(text):   # ההוראה לבוט הגיעה לפוסט כמו שהיא
         problems.append("echoed_request")
     low = text.lower()
     problems += [f"missing:{options[0]}" for options in case["must_mention"] if not any(o in low for o in options)]

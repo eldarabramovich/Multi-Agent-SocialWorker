@@ -112,11 +112,22 @@ def ready_post(song):
     return "\n".join(lines).strip()
 
 
+# בקשה לבוט ("post about my new bass", "can you write a caption for..."), ולא המילים של הפוסט.
+# רק בתחילת ההודעה, ורק עם post או caption: "I write every riff on bass" הוא פוסט רגיל
+REQUEST = re.compile(
+    r"^\W*(?:(?:please|can you|could you|i need|i want|write|make|create|give me|me|a|an|new|short|quick|instagram)\s+)*"
+    r"(?:post|caption)\s+(?:about|for|on)\b", re.I)
+
+
+def is_request(text):
+    return bool(REQUEST.search(text or ""))
+
+
 def artist_words(song):
     """הפרט של האמן נכתב כבר באנגלית (שפת הפוסטים): המילים שלו הן הפוסט, אחרי שורת קרדיט.
     הסוכן לא מוסיף לזה כלום. ראינו 3 פעמים ביום אחד שכל תוספת שלו היא זנב גנרי
     ("is what makes it fun to play", "Playing the low end is a blast", "all of it sitting on the low end").
-    פרט בעברית עדיין עובר לסוכן, כי צריך לכתוב אותו באנגלית"""
+    פרט בעברית עדיין עובר לסוכן, כי צריך לכתוב אותו באנגלית. גם בקשה לבוט עוברת אליו"""
     if DETAIL_MARK not in song:
         return None
     if post_language(song) == "he":
@@ -129,6 +140,8 @@ def artist_words(song):
     latin = sum(c.isascii() and c.isalpha() for c in words)
     hebrew = sum("\u0590" <= c <= "\u05ff" for c in words)
     if not words or latin <= hebrew:
+        return None
+    if is_request(words):
         return None
     words = words[0].upper() + words[1:]
     if words[-1] not in ".!?":

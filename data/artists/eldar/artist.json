@@ -14,6 +14,7 @@
     459763480
   ],
   "max_revisions": 0,
+  "ask_for_comments": false,
   "detail_question": "רוצה להוסיף פרט? למשל איזו טכניקה, באיזה כיוון, או מה הבס עושה פה",
   "practice_questions": [
     "מה שינית מהמקור?",
@@ -47,7 +48,8 @@
     "banned_patterns": [
       "\\bcomments?\\b|\\bcomment below\\b",
       "\\blet me know\\b|\\btell me\\b",
-      "\\b(follow|subscribe)\\b",
+      "\\b[בל]תגובות\\b|\\b(תכתבו|כתבו|ספרו|תספרו|תגידו) לי\\b|\\b(תגיבו|תעקבו)\\b",
+      "\\bsubscribe\\b|\\ba follow\\b|\\bfollow (me|us|for|my (page|account))\\b|\\b(please|and|sure to|forget to|want to) follow\\b(?! (each|the)\\b)|(^|[^\\w\\s,'’-]\\s*)follow\\b",
       "\\b(so|is|was|pretty|really|super) (hard|difficult|tricky)\\b",
       "\\beasy\\b",
       "what do you think|thoughts\\?|how does it sound|what('s| is) your favou?rite",
