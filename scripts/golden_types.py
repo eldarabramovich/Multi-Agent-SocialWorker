@@ -32,7 +32,7 @@ def load_cases():
 def topic_for_case(case, artist_id):
     """(הנושא לכותב, השפה), בדיוק כמו שהבוט בונה אחרי הקליטה"""
     language = language_for(artist_id, case["type"], case.get("language"))
-    topic = build_topic({"type": case["type"], "slots": {}}, case["message"])
+    topic = build_topic({"type": case["type"], "slots": case.get("slots", {})}, case["message"])
     return with_language(topic, language), language
 
 

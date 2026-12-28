@@ -9,6 +9,7 @@
 import re
 
 from core.artists import load_artist
+from core.facts import FACTS_MARK, missing_facts
 
 DETAIL_MARK = "מה האמן אמר"
 READY_MARK = "פוסט מוכן מהאמן:"
@@ -45,7 +46,9 @@ def with_language(song, language):
 
 def switch_language(song, language):
     """אותו נושא, בשפה אחרת: מחליף את שורת השפה (בשביל הכפתור 🔁 בטיוטה)"""
-    return with_language(strip_meta(song), language)
+    # רק שורת השפה יורדת: פרטי החובה צריכים להישאר גם בשפה השנייה
+    kept = "\n".join(line for line in song.splitlines() if not line.startswith(LANG_MARK))
+    return with_language(kept, language)
 
 
 def post_language(song):
@@ -66,8 +69,8 @@ def is_cover_topic(song):
 
 
 def strip_meta(song):
-    """הנושא בלי שורות שהן הוראות למערכת (שפה), בשביל בדיקות שמסתכלות על התוכן"""
-    return "\n".join(line for line in song.splitlines() if not line.startswith(LANG_MARK))
+    """הנושא בלי שורות שהן הוראות למערכת (שפה, פרטי חובה), בשביל בדיקות שמסתכלות על התוכן"""
+    return "\n".join(line for line in song.splitlines() if not line.startswith((LANG_MARK, FACTS_MARK)))
 
 
 def text_language(text):
@@ -159,11 +162,12 @@ def looks_like_caption(text):
     return latin > hebrew and len(text.split()) >= 6
 
 
-def check_text(text, hashtags, rules, detail, language=None, cover=True):
+def check_text(text, hashtags, rules, detail, language=None, cover=True, facts=()):
     """מחזיר את רשימת הכללים שהטקסט הפר. ריקה = עבר.
     language: השפה שהפוסט חייב להיות בה. כלל בקוד, לא רק בקשה בפרומפט.
-    cover=False: הפוסט הוא לא קאבר, אז אסור האשטאג עם cover (פוסט על 1000 עוקבים קיבל #basscover, 25.12)"""
-    problems = []
+    cover=False: הפוסט הוא לא קאבר, אז אסור האשטאג עם cover (פוסט על 1000 עוקבים קיבל #basscover, 25.12)
+    facts: פרטים שחייבים להופיע בטקסט (core/facts.py)"""
+    problems = [f"missing_fact:{fact}" for fact in missing_facts(facts, text)]
     if not cover:
         problems += [f"hashtag_not_cover:{h}" for h in hashtags if "cover" in h.lower()]
     if language and text_language(text) not in (None, language):
@@ -258,11 +262,11 @@ def ungrounded(text, sources):
     return list(dict.fromkeys(missing))  # בלי כפילויות, בסדר ההופעה
 
 
-def violations(drafts, rules, detail, language=None, cover=True):
+def violations(drafts, rules, detail, language=None, cover=True, facts=()):
     """{style: [problems]} רק לגרסאות שהפרו משהו"""
     found = {}
     for v in drafts["versions"]:
-        problems = check_text(v["text"], drafts.get("hashtags", []), rules, detail, language, cover)
+        problems = check_text(v["text"], drafts.get("hashtags", []), rules, detail, language, cover, facts)
         if problems:
             found[v["style"]] = problems
     return found
@@ -272,8 +276,11 @@ def violations_feedback(drafts, found):
     """ההודעה לקופירייטר: מה בדיוק הופר, עם הטקסט שלו"""
     texts = {v["style"]: v["text"] for v in drafts["versions"]}
     lines = [f"- {style}: {', '.join(problems)}\n  הטקסט: {texts[style]}" for style, problems in found.items()]
+    # "תוריד את מה שהפר" לא מתאים לפרט שחסר: אותו צריך להוסיף
+    add = any(p.startswith("missing_fact:") for problems in found.values() for p in problems)
     return (
         "## הפרות כללים שהקוד מצא\n" + "\n".join(lines)
         + "\n\nתקן רק את הגרסאות שמופיעות כאן, ותוריד את מה שהפר את הכלל. "
         "אל תנסח את אותו רעיון במילים אחרות. גרסאות שלא מופיעות כאן השאר בדיוק כמו שהן."
+        + ("\nmissing_fact הוא פרט חובה שחסר בטקסט: תוסיף אותו, בשפת הפוסט." if add else "")
     )

@@ -19,6 +19,7 @@ import anthropic
 from dotenv import load_dotenv
 
 from core.artists import load_artist
+from core.facts import WHEN, facts_line
 from core.logger import log_call, log_error, new_run_id
 from core.post_types import load_catalog, missing_required, question_for
 from core.rules import DETAIL_MARK, TYPE_MARK
@@ -161,8 +162,11 @@ def build_topic(result, original):
         topic = f"קאבר בס ל-{slots['song']} של {slots['original_artist']}"
         twist = slots.get("twist")
         return f"{topic}\n{DETAIL_MARK}: {twist}" if twist else topic
-    label = load_catalog()[post]["label"]
-    return f"{TYPE_MARK} {label}\n{DETAIL_MARK}: {original.strip()}"
+    spec = load_catalog()[post]
+    topic = f"{TYPE_MARK} {spec['label']}\n{DETAIL_MARK}: {original.strip()}"
+    # הפרטים שהפוסט חייב להזכיר (המקום, היום, שם השיר), אם סוכן הקליטה מצא אותם
+    facts = facts_line([(WHEN if s == "date" else "") + slots[s] for s in spec.get("must_appear", []) if slots.get(s)])
+    return f"{topic}\n{facts}" if facts else topic
 
 
 def parse_message(text, artist_id, client=None, run_id=None):

@@ -20,6 +20,7 @@
     "required": {
       "title": "איך קוראים לשיר?"
     },
+    "must_appear": ["title"],
     "optional": {
       "about": "על מה הוא?",
       "credits": "מי עוד השתתף?"
@@ -32,6 +33,7 @@
       "venue": "איפה ההופעה?",
       "date": "מתי?"
     },
+    "must_appear": ["venue", "date"],
     "optional": {
       "with": "עם מי אתה מופיע?"
     },
