@@ -31,6 +31,7 @@ def no_db(monkeypatch):
     monkeypatch.setattr(intake, "load_artist", lambda artist_id: {"role": "player"})
 
 
+BASSIST = {"role": "player", "instrument": "bass"}
 JAM = "אני עושה ג'אם על טראק רנדומלי ומשתמש בטכניקת סלאפ"
 
 
@@ -112,7 +113,7 @@ def test_build_topic_cover_feeds_credit_line():
     # הבאג מ-24.12: "קאבר לtesseract" ואז "Exile" יצא פוסט "Exile." בלבד
     from core.rules import credit_line
     result = {"type": "cover", "slots": {"song": "Exile", "original_artist": "TesseracT"}, "missing": []}
-    topic = intake.build_topic(result, "קאבר לtesseract\nExile")
+    topic = intake.build_topic(result, "קאבר לtesseract\nExile", BASSIST)
     assert topic == "קאבר בס ל-Exile של TesseracT"
     assert credit_line(topic) == "Exile by TesseracT bass cover."
 
@@ -121,7 +122,7 @@ def test_build_topic_cover_with_twist_is_a_detail():
     from core.rules import DETAIL_MARK, has_detail
     result = {"type": "cover", "slots": {"song": "Exile", "original_artist": "TesseracT",
                                          "twist": "דרופ A במקום B"}, "missing": []}
-    topic = intake.build_topic(result, "x")
+    topic = intake.build_topic(result, "x", BASSIST)
     assert topic.splitlines()[0] == "קאבר בס ל-Exile של TesseracT"
     assert has_detail(topic) and f"{DETAIL_MARK}: דרופ A במקום B" in topic
 

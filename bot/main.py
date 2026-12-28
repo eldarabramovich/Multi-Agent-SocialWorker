@@ -24,6 +24,7 @@ from core.rules import is_credit_line, switch_language, text_language, with_lang
 from core.artists import (
     ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, language_for, linked_chats, load_artist, questions_for, styles_for,
 )
+from core.covers import cover_kind, cover_prefix
 from core.invites import InviteError, redeem_invite
 from core.memory import load_memory, training_progress
 from core.references import TAGS, add_reference, load_references, split_bulk, update_reference
@@ -102,7 +103,7 @@ DEFAULT_PRACTICE_TOPICS = [
     "קאבר בס ל-Le Freak של Chic",
     "קאבר בס ל-Smells Like Teen Spirit של נירוונה",
     "קאבר בס ל-Feel Good Inc של Gorillaz",
-    "קאבר בס ל'רכבת לילה לקהיר' של משינה",
+    "קאבר בס ל-רכבת לילה לקהיר של משינה",
     "ג'אם פאנק מאולתר על גרוב אחד, בלי שיר מוכר",
     "ג'אם רוק על ריף מקורי",
     "תרגול סלאפ: גרוב פשוט בלופ",
@@ -504,7 +505,7 @@ async def got_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
 def topic_for(intake, original, artist_id):
     """הנושא לכותב, כולל השפה: בקשה מפורשת > לפי סוג הפוסט > ברירת המחדל של האמן"""
     language = language_for(artist_id, intake["type"], intake.get("language"))
-    return with_language(build_topic(intake, original), language)
+    return with_language(build_topic(intake, original, load_artist(artist_id)), language)
 
 
 async def got_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -722,7 +723,12 @@ def practice_topics(artist_id):
         topics = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
         if topics:
             return topics
-    return DEFAULT_PRACTICE_TOPICS
+    # ברירת המחדל נכתבה לבסיסט. לאמן אחר: אותם שירים בקאבר שלו, ובלי הנושאים שהם רק על בס
+    artist = load_artist(artist_id)
+    if cover_kind(artist) == "בס":
+        return DEFAULT_PRACTICE_TOPICS
+    topics = [t.replace("קאבר בס ל", cover_prefix(artist).removesuffix("-")) for t in DEFAULT_PRACTICE_TOPICS]
+    return [t for t in topics if "הבס" not in t and "סלאפ" not in t]
 
 
 def next_practice_topic(context, artist_id):
@@ -842,7 +848,7 @@ async def on_practice_research(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return
     context.user_data["practice_facts"] = facts
-    icons = {"bass": "🎸", "music": "🎼"}
+    icons = {"music": "🎼", "vocals": "🎤", "drums": "🥁", "piano": "🎹", "keyboard": "🎹", "bass": "🎸", "guitar": "🎸"}
     lines = [f"{i}. {icons.get(f['kind'], '•')} {f['fact']}" for i, f in enumerate(facts, 1)]
     await query.message.reply_text(
         "בחר עובדה, והפוסט ייכתב סביבה. תוודא שהיא נכונה, אתה מכיר את השיר:\n\n" + "\n".join(lines)

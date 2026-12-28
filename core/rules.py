@@ -9,6 +9,7 @@
 import re
 
 from core.artists import load_artist
+from core.covers import BARE_COVER, credit_suffix
 from core.facts import FACTS_MARK, missing_facts
 
 DETAIL_MARK = "מה האמן אמר"
@@ -18,17 +19,14 @@ FACT_MARK = "עובדה על השיר (האמן בחר מהמחקר):"
 # הטקסט שכבר מופיע על הסרטון (מם, אתגר). הפוסט משלים אותו, ולא מעתיק אותו
 HOOK_MARK = "הטקסט על המסך:"
 MAX_HASHTAGS = 5
-# נושא אימון "חשוף", בלי פרט מהאמן: "קאבר בס ל-Nightmare של Avenged Sevenfold"
-BARE_COVER = re.compile(r"^קאבר בס ל-?\s*(?P<song>.+?)\s+של\s+(?P<artist>.+?)\s*$")
 # סוג הפוסט, כשורה בנושא (agents/intake.py, build_topic): "סוג פוסט: ג'אם / תרגול".
 # קאבר לא מקבל שורה כזאת: הוא בפורמט של שורת הקרדיט
 TYPE_MARK = "סוג פוסט:"
 # שפת הפוסט, כשורה בנושא שהכותב מקבל: "שפת הפוסט: English"
 LANG_MARK = "שפת הפוסט:"
 LANG_NAMES = {"en": "English", "he": "Hebrew"}
-# הסוף של שורת קרדיט. מקום אחד: גם credit_line בונה איתו וגם הבוט מזהה איתו
-# (האמן ביקש בלי פסיק לפני "bass cover", 24.12)
-CREDIT_SUFFIX = " bass cover."
+# שורת קרדיט, של כל סוג קאבר (core/covers.py): "Exile by TesseracT bass cover."
+CREDIT_LINE = re.compile(r"^.+ by .+ cover\.$")
 
 
 def load_rules(artist_id):
@@ -98,13 +96,13 @@ def credit_line(song):
     match = BARE_COVER.match(strip_meta(song).strip())
     if not match:
         return None
-    return f"{match['song']} by {match['artist']}{CREDIT_SUFFIX}"
+    return f"{match['song']} by {match['artist']}{credit_suffix(match['kind'])}"
 
 
 def is_credit_line(text):
     """הפוסט הוא רק שורת קרדיט (בלי פרט מהאמן)"""
     text = (text or "").strip()
-    return text.endswith(CREDIT_SUFFIX) and len(text.splitlines()) == 1
+    return bool(CREDIT_LINE.match(text)) and len(text.splitlines()) == 1
 
 
 def ready_post(song):

@@ -78,7 +78,7 @@ STOP_WORDS = {"the", "of", "a", "an", "and", "to", "for", "my", "me", "i", "am",
 
 def _topic(song):
     """'קאבר בס ל-X של Y\nמה האמן אמר: ...' -> ('x', 'y') מהשורה הראשונה. נושא אחר -> (None, None)"""
-    from core.rules import BARE_COVER
+    from core.covers import BARE_COVER
     m = BARE_COVER.match((song or "").strip().splitlines()[0] if song else "")
     return (m["song"].strip().lower(), m["artist"].strip().lower()) if m else (None, None)
 

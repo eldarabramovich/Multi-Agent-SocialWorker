@@ -19,6 +19,7 @@ import anthropic
 from dotenv import load_dotenv
 
 from core.artists import load_artist
+from core.covers import cover_prefix
 from core.facts import WHEN, facts_line
 from core.logger import log_call, log_error, new_run_id
 from core.post_types import load_catalog, missing_required, question_for
@@ -164,7 +165,7 @@ def hook_line(slots):
     return f"\n{HOOK_MARK} {hook}" if hook else ""
 
 
-def build_topic(result, original):
+def build_topic(result, original, artist=None):
     """הנושא שהכותב מקבל, מתוך מה שסוכן הקליטה הבין.
 
     קאבר עם שיר ולהקה: בפורמט שכל השאר כבר מכירים ("קאבר בס ל-X של Y"), כדי ששורת
@@ -172,10 +173,10 @@ def build_topic(result, original):
     הפכו לפוסט "Exile." בלבד, כי התשובה לשאלה נחשבה למילים של האמן ולא לשם השיר.
 
     כל סוג אחר: שורת סוג, ואחריה ההודעה עצמה כפרט מהאמן. ככה הכותב יודע שזה ג'אם ולא קאבר.
-    ("בס" בשורת הקאבר הוא הפורמט של credit_line היום. אמן עם כלי אחר: בהמשך)"""
+    artist: הקונפיג של האמן (load_artist), בשביל סוג הקאבר. בלעדיו: "קאבר ל-X", בלי לנחש כלי"""
     post, slots = result["type"], result["slots"]
     if post == "cover" and slots.get("song") and slots.get("original_artist"):
-        topic = f"קאבר בס ל-{slots['song']} של {slots['original_artist']}"
+        topic = f"{cover_prefix(artist or {})}{slots['song']} של {slots['original_artist']}"
         # ההודעה המקורית לא עוברת כאן, אז כל פרט שהאמן נתן חייב להיכנס במפורש
         details = [d for d in (slots.get("twist"), partner_text(slots.get("with"))) if d]
         if details:

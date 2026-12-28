@@ -11,7 +11,8 @@ COVER = {"song": "Schism", "original_artist": "Tool"}
 
 
 def cover(**extra):
-    return build_topic({"type": "cover", "slots": {**COVER, **extra}}, "ההודעה המקורית")
+    return build_topic({"type": "cover", "slots": {**COVER, **extra}}, "ההודעה המקורית",
+                       {"role": "player", "instrument": "bass"})
 
 
 # ---------- יוצא בקרוב: חלק מ-release, לא סוג חדש ----------

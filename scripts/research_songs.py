@@ -7,7 +7,7 @@
     קאבר בס ל-Pull Me Under של Dream Theater
 
 פלט: טבלה במסך ו-CSV ב-outputs/ עם כל העובדות והמקורות, לבדיקה ידנית:
-האם העובדה נכונה? האם היא מעניינת בסיסט? (את זה רק האמן יכול לשפוט)
+האם העובדה נכונה? האם היא מעניינת מי שמנגן את השיר? (את זה רק האמן יכול לשפוט)
 """
 import csv
 import sys
@@ -32,7 +32,7 @@ def main():
     for i, topic in enumerate(topics, 1):
         parsed = parse_topic(topic)
         if parsed is None:
-            print(f"[{i}/{len(topics)}] skip (not 'קאבר בס ל-X של Y'): {topic}")
+            print(f"[{i}/{len(topics)}] skip (not 'קאבר ל-X של Y'): {topic}")
             continue
         song, artist = parsed
         print(f"[{i}/{len(topics)}] {song} - {artist}")

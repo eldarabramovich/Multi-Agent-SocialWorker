@@ -45,6 +45,7 @@ CI ב-GitHub Actions: lint, אז pytest, אז docker build + smoke test של `im
 - **`core/`**: הלוגיקה שלא תלויה בערוץ.
   - `artists.py`: טעינת `data/artists/<id>/artist.json`, `language_for`, `questions_for`.
   - `post_types.json` ו-`post_types.py`: קטלוג סוגי הפוסטים (cover, release, live, jam, behind, other), `satisfied_by`.
+  - `covers.py`: סוג הקאבר לפי `role` ו-`instrument` ("bass cover", "vocal cover").
   - `facts.py`: פרטי חובה שהפוסט חייב להזכיר (`must_appear` בקטלוג).
   - `rules.py`: כללים דטרמיניסטיים בקוד (שפה לפי רוב המילים, credit line, האשטאג cover רק בקאבר).
   - `onboarding.py` ו-`onboarding_questions.json`: אונבורדינג של אמן חדש. state שלא משתנה, ו-`save_artist` לא דורס אמן קיים.
@@ -94,4 +95,4 @@ CI ב-GitHub Actions: lint, אז pytest, אז docker build + smoke test של `im
 - **`make` לא עובד:** מריצים בחלון רגיל, לא בחלון אדמין.
 
 ## איפה אנחנו (28.12)
-**שלב 6, הכללת המוצר לכל אמן.** האונבורדינג עובד באתר ובטלגרם (`/onboard`), עם contract test וקישור הזמנה. הצעד הבא: ניסיון בטלגרם אמיתי, שורת קרדיט לפי כלי ולא "bass cover" קבוע (6.1) ופרטים שהכותב ממציא (6.5). הפירוט ב-`docs/ROADMAP.md`.
+**שלב 6, הכללת המוצר לכל אמן.** האונבורדינג עובד באתר ובטלגרם (`/onboard`), עם contract test וקישור הזמנה. הצעד הבא: ניסיון בטלגרם אמיתי ופרטים שהכותב ממציא (6.5). הפירוט ב-`docs/ROADMAP.md`.
