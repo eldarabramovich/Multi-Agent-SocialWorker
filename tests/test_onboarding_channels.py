@@ -21,9 +21,11 @@ from core import onboarding as ob
 PAGE = Path(__file__).resolve().parent.parent / "dashboard" / "pages" / "3_Onboarding.py"
 EXAMPLES = "Exile by TesseracT bass cover.\n\nThe riff in the bridge.\nSo good.\n\nDrop A, five strings."
 PLAYER = {"name": "Eldar", "instagram": "@page.check", "role": "player", "instrument": "בס",
-          "genre": "מטאלקור", "language": "en", "examples": EXAMPLES, "never": "epic, wow"}
+          "genre": "מטאלקור", "language": "en", "examples": EXAMPLES, "never": "epic, wow",
+          "bands": "TesseracT, Spiritbox", "dislikes": "מטאפורות\nבקשות לעקוב"}
 SINGER = {"name": "אורי", "instagram": "singer.check", "role": "singer",
-          "genre": "היפ הופ", "language": "he", "examples": EXAMPLES, "never": ""}
+          "genre": "היפ הופ", "language": "he", "examples": EXAMPLES, "never": "",
+          "bands": "", "dislikes": ""}
 ADMIN, ARTIST = 1, 500
 
 
@@ -53,7 +55,7 @@ def web_onboard(answers):
         answer = answers[q["id"]]
         if q["kind"] == "choice":
             at.radio[0].set_value(next(o["label"] for o in q["options"] if o["value"] == answer))
-        elif q["kind"] == "examples":
+        elif q["kind"] in ("examples", "lines"):
             at.text_area[0].set_value(answer)
         else:
             at.text_input[0].set_value(answer)

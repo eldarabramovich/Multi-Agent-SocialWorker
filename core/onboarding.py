@@ -142,11 +142,16 @@ def build_artist(state):
         "rules": {"banned_phrases": a.get("never", []), "banned_patterns": []},
     }
     examples = "\n\n".join(f"> {e}".replace("\n", "\n> ") for e in a["examples"])
-    never = "\n".join(f"- {p}" for p in a.get("never", [])) or "- (עוד לא הוגדר)"
+    # dislikes הם רעיונות ("מטאפורות"), אז הם הנחיה לכותב ולמבקר. never הם מילים, ונאכפים גם בקוד
+    dislikes = [line.strip() for line in a.get("dislikes", "").splitlines() if line.strip()]
+    never = "\n".join(f"- {p}" for p in dislikes + a.get("never", [])) or "- (עוד לא הוגדר)"
     who = {"singer": "זמר/ת", "player": f"נגן/ית {a.get('instrument', '')}".strip(), "producer": "מפיק/ה"}[a["role"]]
+    # הסייג חשוב: בלעדיו הכותב עלול להזכיר בפוסט להקות שלא קשורות אליו
+    bands = f"להקות ואמנים אהובים (הקשר בשבילך, לא תוכן לפוסט): {', '.join(a['bands'])}\n\n" if a.get("bands") else ""
     profile = (
         f"# {a['name']}\n\n"
         f"{who}, {a['genre']}. אינסטגרם: @{a['instagram']}\n\n"
+        f"{bands}"
         "## הקול\n"
         "הדוגמאות האלה נכתבו על ידי האמן. כתוב בדיוק בסגנון שלהן: אורך, טון, אימוג'י, שפה.\n\n"
         f"{examples}\n\n"

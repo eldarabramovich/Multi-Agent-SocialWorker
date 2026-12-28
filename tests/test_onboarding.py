@@ -17,7 +17,8 @@ def answer_all(answers):
 
 
 PLAYER = {"name": "Eldar", "instagram": "@ldbass37", "role": "2", "instrument": "בס",
-          "genre": "מטאלקור ופרוג", "language": "אנגלית", "examples": EXAMPLES, "never": "keep coming back, epic"}
+          "genre": "מטאלקור ופרוג", "language": "אנגלית", "examples": EXAMPLES, "never": "keep coming back, epic",
+          "bands": "TesseracT, Spiritbox", "dislikes": "מטאפורות, גם מוצלחות\nבקשות לעקוב"}
 SINGER = {"name": "אורי", "instagram": "bason.music", "role": "זמר/ת",
           "genre": "היפ הופ", "language": "he", "examples": EXAMPLES}
 
@@ -40,10 +41,10 @@ def _walk(answers):
 
 
 def test_progress_counts_only_relevant_questions():
-    assert ob.progress(ob.new_state()) == (0, 7)          # שאלת הכלי נספרת רק אחרי שנבחר "נגן"
+    assert ob.progress(ob.new_state()) == (0, 9)          # שאלת הכלי נספרת רק אחרי שנבחר "נגן"
     singer = answer_all(SINGER)
-    assert ob.progress(singer) == (7, 7)                  # לזמר אין שאלת כלי
-    assert ob.progress(answer_all(PLAYER)) == (8, 8)
+    assert ob.progress(singer) == (9, 9)                  # לזמר אין שאלת כלי
+    assert ob.progress(answer_all(PLAYER)) == (10, 10)
 
 
 def test_done_after_all_answers():
@@ -92,7 +93,7 @@ def test_examples_split_on_blank_lines_and_need_three():
     assert len(state["answers"]["examples"]) == 3   # כיתוב של שתי שורות נשאר כיתוב אחד
     assert state["answers"]["examples"][1] == "The riff in the bridge.\nSo good."
     partial = ob.new_state()
-    for key in ["name", "instagram", "role", "instrument", "genre", "language"]:
+    for key in ["name", "instagram", "role", "instrument", "genre", "bands", "language"]:
         partial, _ = ob.apply_answer(partial, PLAYER[key])
     _, error = ob.apply_answer(partial, "only one caption")
     assert "לפחות 3" in error
@@ -124,6 +125,30 @@ def test_build_artist_singer_has_no_instrument_and_safe_id():
     artist_id, config, _ = ob.build_artist(answer_all(SINGER))
     assert artist_id == "bason_music"   # בלי נקודה: שם תיקייה ומשתנה סביבה
     assert "instrument" not in config and config["language"] == {"default": "he"}
+
+
+def test_bands_are_context_and_not_post_content():
+    # בלי הסייג הזה הכותב עלול להזכיר בפוסט להקות שלא קשורות אליו
+    _, config, profile = ob.build_artist(answer_all(PLAYER))
+    (line,) = [x for x in profile.splitlines() if "TesseracT, Spiritbox" in x]
+    assert "לא תוכן לפוסט" in line
+    assert "bands" not in config
+
+
+def test_dislikes_are_guidance_and_not_banned_phrases():
+    # "מטאפורות" זה רעיון. כביטוי אסור בקוד הוא לא היה תופס כלום. פסיק לא שובר משפט
+    _, config, profile = ob.build_artist(answer_all(PLAYER))
+    never = profile.split("## מה לא\n")[1].splitlines()
+    assert never == ["- מטאפורות, גם מוצלחות", "- בקשות לעקוב", "- keep coming back", "- epic"]
+    assert config["rules"]["banned_phrases"] == ["keep coming back", "epic"]
+
+
+def test_skipped_interview_leaves_no_empty_lines_in_the_profile():
+    state = answer_all(SINGER)
+    assert state["answers"]["bands"] == [] and state["answers"]["dislikes"] == ""
+    _, _, profile = ob.build_artist(state)
+    assert "להקות" not in profile
+    assert profile.endswith("## מה לא\n- (עוד לא הוגדר)\n")
 
 
 def test_build_before_done_raises():

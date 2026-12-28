@@ -43,6 +43,8 @@ if question is not None:
             answer = st.radio("", labels, index=None, label_visibility="collapsed")
         elif kind == "examples":
             answer = st.text_area("", height=260, label_visibility="collapsed")
+        elif kind == "lines":
+            answer = st.text_area("", height=120, label_visibility="collapsed")
         else:
             answer = st.text_input("", label_visibility="collapsed")
         submitted = st.form_submit_button("הבא" if question.get("required") else "הבא (אפשר לדלג)")

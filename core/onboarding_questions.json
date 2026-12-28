@@ -14,12 +14,16 @@
      "prompt": "על איזה כלי?"},
     {"id": "genre", "kind": "text", "required": true,
      "prompt": "באיזה ז'אנר? (במילים שלך, למשל \"מטאלקור ופרוג\")"},
+    {"id": "bands", "kind": "list", "required": false,
+     "prompt": "אילו להקות או אמנים אתה הכי אוהב? (מופרדים בפסיק. אפשר לדלג)"},
     {"id": "language", "kind": "choice", "required": true,
      "prompt": "באיזו שפה הפוסטים שלך, בדרך כלל? (אפשר לשנות לכל פוסט בנפרד)",
      "options": [{"value": "en", "label": "אנגלית"},
                  {"value": "he", "label": "עברית"}]},
     {"id": "examples", "kind": "examples", "required": true, "min": 3,
      "prompt": "הדבק 3 עד 10 כיתובים שכתבת בעבר ואתה אוהב. שורה ריקה בין כיתוב לכיתוב"},
+    {"id": "dislikes", "kind": "lines", "required": false,
+     "prompt": "מה אתה שונא לראות בפוסטים של מוזיקאים? (למשל: מטאפורות, או בקשות לעקוב. כל דבר בשורה חדשה. אפשר לדלג)"},
     {"id": "never", "kind": "list", "required": false,
      "prompt": "מילים או ביטויים שאתה אף פעם לא היית כותב? (מופרדים בפסיק. אפשר לדלג)"}
   ]
