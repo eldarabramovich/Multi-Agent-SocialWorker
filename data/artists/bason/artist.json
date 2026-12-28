@@ -11,6 +11,7 @@
   },
   "chat_ids": [],
   "chat_env": "TELEGRAM_CHAT_ID_BASON",
+  "max_revisions": 0,
   "detail_question": "רוצה להוסיף פרט? למשל מה הסיפור מאחורי השיר, מי עבד איתך, או מה קרה בהופעה",
   "practice_questions": [
     "מה הסיפור מאחורי זה?",
