@@ -46,8 +46,9 @@ CI ב-GitHub Actions: lint, אז pytest, אז docker build + smoke test של `im
   - `post_types.json` ו-`post_types.py`: קטלוג סוגי הפוסטים (cover, release, live, jam, behind, other), `satisfied_by`.
   - `rules.py`: כללים דטרמיניסטיים בקוד (שפה לפי רוב המילים, credit line, האשטאג cover רק בקאבר).
   - `onboarding.py` ו-`onboarding_questions.json`: אונבורדינג של אמן חדש. state שלא משתנה, ו-`save_artist` לא דורס אמן קיים.
+  - `invites.py`: קישור הזמנה חד-פעמי שמחבר צ'אט בטלגרם לאמן (ADR 0007).
   - `memory.py`: הזיכרון של האמן. `instagram.py`, `publisher.py`, `media.py`: הפרסום.
-- **`bot/main.py`**: adapter לטלגרם (`/new`, `/practice`, אישור, עריכה ודחייה, כפתור 🔁 להחלפת שפה).
+- **`bot/main.py`**: adapter לטלגרם (`/new`, `/practice`, אישור, עריכה ודחייה, כפתור 🔁 להחלפת שפה). **`bot/onboarding.py`**: `/onboard` ו-`/invite <artist_id>`.
 - **`dashboard/`**: Streamlit. `app.py` (NOC), `pages/`: Insights, Run, Publish, Onboarding.
 - **`decisions/`**: ADRs.
 - **`docs/ROADMAP.md`**: מפת הפיתוח. ראה למטה.
@@ -90,4 +91,4 @@ CI ב-GitHub Actions: lint, אז pytest, אז docker build + smoke test של `im
 - **`make` לא עובד:** מריצים בחלון רגיל, לא בחלון אדמין.
 
 ## איפה אנחנו (28.12)
-**שלב 6, הכללת המוצר לכל אמן.** עמוד האונבורדינג באתר עובד. הצעד הבא: לעבור עליו עם אמן בדיקה עד "צור אמן", ואחר כך adapter לטלגרם + contract test (אותן תשובות בשני הערוצים = אותו `artist.json`). הפירוט ב-`docs/ROADMAP.md`.
+**שלב 6, הכללת המוצר לכל אמן.** האונבורדינג עובד באתר ובטלגרם (`/onboard`), עם contract test וקישור הזמנה. הצעד הבא: ניסיון בטלגרם אמיתי, ואחר כך ראיון הפתיחה. הפירוט ב-`docs/ROADMAP.md`.

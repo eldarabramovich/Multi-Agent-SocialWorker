@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 import streamlit as st
 
+from core import invites, notify
 from core import onboarding as ob
 
 st.set_page_config(page_title="BandMate AI – Onboarding", layout="centered")
@@ -25,6 +26,7 @@ state = st.session_state.onboarding
 if st.button("התחל מחדש"):
     st.session_state.onboarding = ob.new_state()
     st.session_state.onboarding_saved = None
+    st.session_state.pop("onboarding_link", None)
     st.rerun()
 
 done, total = ob.progress(state)
@@ -73,9 +75,18 @@ if saved is None:
             st.rerun()
 else:
     st.success(f"האמן {saved} נוצר ✅")
+    # הקישור נוצר פעם אחת, ולא בכל rerun של Streamlit
+    if not st.session_state.get("onboarding_link"):
+        username = notify.bot_username()
+        if username:
+            st.session_state.onboarding_link = invites.invite_link(username, invites.create_invite(saved))
+    if st.session_state.get("onboarding_link"):
+        st.markdown(f"**לחיבור לטלגרם:** שלח לאמן את הקישור. הוא לוחץ Start, וזהו. "
+                    f"עובד פעם אחת, למשך {invites.VALID_DAYS} ימים")
+        st.code(st.session_state.onboarding_link, language=None)
+    else:
+        st.warning(f"לא הצלחתי ליצור קישור לטלגרם. אפשר לבקש אותו בבוט: /invite {saved}")
     st.markdown(
-        "**מה עוד צריך, ידנית:**\n"
-        f"1. ב-`.env`: `{config['instagram']['token_env']}` ו-`{config['instagram']['user_env']}`\n"
-        f"2. ה-chat_id של האמן בטלגרם, תחת `chat_ids` ב-`data/artists/{saved}/artist.json`\n"
-        "3. להפעיל את הבוט מחדש, כי פרטי האמן נשמרים בזיכרון"
+        "**רק בשביל פרסום לאינסטגרם, ידנית:** "
+        f"להוסיף ל-`.env` את `{config['instagram']['token_env']}` ו-`{config['instagram']['user_env']}`, ואז `make up`"
     )

@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import urllib.request
+from functools import lru_cache
 
 from dotenv import load_dotenv
 
@@ -31,6 +32,24 @@ def send_alert(text, icon="🚨"):
     except Exception as e:
         print(f"WARNING: could not send alert ({type(e).__name__}): {text}")
         return False
+
+
+@lru_cache
+def _fetch_username():
+    with urllib.request.urlopen(f"https://api.telegram.org/bot{TOKEN}/getMe", timeout=10) as response:
+        return json.load(response)["result"]["username"]
+
+
+def bot_username():
+    """שם המשתמש של הבוט, בשביל קישורי הזמנה. None אם אין טוקן או שטלגרם לא עונה"""
+    if not TOKEN:
+        return None
+    try:
+        return _fetch_username()   # רק הצלחה נשמרת ב-cache
+    except Exception as e:
+        # רק סוג השגיאה: בכתובת של הבקשה נמצא הטוקן
+        print(f"WARNING: could not get the bot username ({type(e).__name__})")
+        return None
 
 
 if __name__ == "__main__":

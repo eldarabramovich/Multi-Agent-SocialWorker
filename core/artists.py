@@ -60,6 +60,24 @@ def artist_for_chat(chat_id):
     return None
 
 
+def linked_chats():
+    """כל הצ'אטים שמחוברים לאמן כלשהו"""
+    return {chat_id for artist_id in list_artists() for chat_id in load_artist(artist_id).get("chat_ids", [])}
+
+
+def link_chat(artist_id, chat_id):
+    """מוסיף chat_id ל-artist.json. עובד מיד, בלי להפעיל את הבוט מחדש"""
+    path = ARTISTS_DIR / artist_id / "artist.json"
+    config = json.loads(path.read_text(encoding="utf-8"))
+    if chat_id not in config.setdefault("chat_ids", []):
+        config["chat_ids"].append(chat_id)
+        # קובץ זמני ואז החלפה: אם משהו נופל באמצע הכתיבה, הקונפיג של האמן נשאר שלם
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        temp.replace(path)
+    load_artist.cache_clear()
+
+
 def instagram_credentials(artist_id):
     """(טוקן, IG_ID) של האמן, מתוך .env. זורק שגיאה אם לאמן אין חשבון מחובר"""
     names = load_artist(artist_id).get("instagram")

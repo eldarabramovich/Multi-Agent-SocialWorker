@@ -18,11 +18,13 @@ from telegram.ext import (
     filters,
 )
 
+from bot import onboarding
 from agents.intake import build_topic, parse_message, question_text
 from core.rules import is_credit_line, switch_language, text_language, with_language
 from core.artists import (
-    ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, language_for, load_artist, questions_for, styles_for,
+    ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, language_for, linked_chats, load_artist, questions_for, styles_for,
 )
+from core.invites import InviteError, redeem_invite
 from core.memory import load_memory, training_progress
 from core.references import TAGS, add_reference, load_references, split_bulk, update_reference
 from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs
@@ -39,6 +41,15 @@ TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 ALLOWED_CHAT_IDS = {
     int(x) for x in os.getenv("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",") if x.strip()
 }
+
+
+class AllowedChats(filters.MessageFilter):
+    """כמו filters.Chat, אבל קורא את הרשימה בכל הודעה: אמן שהצטרף עם קישור מורשה מיד"""
+    def filter(self, message):
+        return message.chat_id in ALLOWED_CHAT_IDS
+
+
+ALLOWED = AllowedChats()
 
 # גיבוי בלבד: אם סוכן הקליטה נכשל (רשת, API), חוזרים לספירת מילים.
 # בדרך כלל /new שואל רק על משבצת חובה שבאמת חסרה (agents/intake.py)
@@ -341,6 +352,9 @@ async def on_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_id = update.effective_chat.id
+    if context.args and update.effective_chat.type == "private":
+        await join(update, context.args[0])
+        return
     if chat_id not in ALLOWED_CHAT_IDS:
         log.warning(f"Unauthorized /start from chat_id={chat_id}")
         await update.message.reply_text(f"Not authorized. Your chat_id is {chat_id}")
@@ -349,6 +363,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "היי! אני BandMate 🎤\n"
         "כתוב לי על מה הפוסט, ואני אכין גרסה.\n"
         "/new – פוסט חדש\n"
+        "/onboard – היכרות עם אמן חדש\n"
         "\n🎙 אימון הקול:\n"
         "/practice – פוסטי אימון ברצף (לא מתפרסמים)\n"
         "/ref – להוסיף כיתוב שאהבת\n"
@@ -361,6 +376,21 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/unschedule <id> – לבטל פוסט מתוזמן\n"
         "/cancel – ביטול"
     )
+
+
+async def join(update: Update, code: str):
+    """/start <code>, מקישור הזמנה: מחבר את הצ'אט לאמן ומוסיף אותו לרשימה הלבנה"""
+    chat_id = update.effective_chat.id
+    try:
+        artist_id = redeem_invite(code, chat_id)
+    except InviteError as e:
+        log.warning(f"Invite refused for chat_id={chat_id}")
+        await update.message.reply_text(str(e))
+        return
+    ALLOWED_CHAT_IDS.add(chat_id)
+    log.info(f"Chat {chat_id} joined as artist {artist_id}")
+    await update.message.reply_text(
+        f"היי {load_artist(artist_id)['name']}, אתה מחובר! ✅\nכתוב לי על מה הפוסט הראשון שלך 🎤")
 
 
 async def pending(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -901,11 +931,13 @@ async def post_init(app: Application):
 def main():
     if not TOKEN:
         raise SystemExit("TELEGRAM_BOT_TOKEN is missing in .env")
+    # מי שהצטרף עם קישור שמור ב-artist.json, ולא ב-.env
+    ALLOWED_CHAT_IDS.update(linked_chats())
     if not ALLOWED_CHAT_IDS:
         log.warning("TELEGRAM_ALLOWED_CHAT_IDS is empty: nobody is allowed yet. Send /start to get your chat_id")
 
     # הסינון נעשה פעם אחת כאן, ולא בתוך כל פונקציה
-    allowed = filters.Chat(chat_id=ALLOWED_CHAT_IDS)
+    allowed = ALLOWED
     text = filters.TEXT & ~filters.COMMAND
 
     conversation = ConversationHandler(
@@ -936,6 +968,7 @@ def main():
     app.add_handler(CommandHandler("train", train, filters=allowed))
     app.add_handler(CommandHandler("voice", voice, filters=allowed))
     app.add_handler(CommandHandler("practice", practice, filters=allowed))
+    app.add_handlers(onboarding.handlers(allowed, cancel))
     app.add_handler(conversation)
     app.add_handler(CallbackQueryHandler(on_decision, pattern=r"^(approve|edit|reject):"))
     app.add_handler(CallbackQueryHandler(on_language, pattern=r"^lang:(en|he):"))
