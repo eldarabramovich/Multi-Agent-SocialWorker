@@ -80,3 +80,44 @@ def test_link_chat_keeps_the_rest_of_the_config(system):
     artists.link_chat("noa", 111)      # פעמיים = פעם אחת
     config = json.loads((system / "artists" / "noa" / "artist.json").read_text(encoding="utf-8"))
     assert config == {"name": "noa", "chat_ids": [111]}
+
+
+# ---------- chat_id ב-.env: הריפו ציבורי, אז ב-artist.json נשמר רק שם המשתנה ----------
+
+@pytest.fixture
+def private_artist(system, monkeypatch):
+    path = artists.ARTISTS_DIR / "private" / "artist.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"name": "P", "chat_ids": [], "chat_env": "TEST_CHAT_ID"}), encoding="utf-8")
+    (path.parent / "profile.md").write_text("p", encoding="utf-8")
+    monkeypatch.setenv("TEST_CHAT_ID", "777, 778")
+    artists.load_artist.cache_clear()
+    yield path
+    artists.load_artist.cache_clear()
+
+
+def test_chat_id_comes_from_env(private_artist):
+    assert artists.artist_for_chat(777) == "private"
+    assert {777, 778} <= artists.linked_chats()
+    assert "777" not in private_artist.read_text(encoding="utf-8")
+
+
+def test_linking_a_chat_that_is_in_env_does_not_write_it_to_the_file(private_artist):
+    artists.link_chat("private", 777)
+    assert json.loads(private_artist.read_text(encoding="utf-8"))["chat_ids"] == []
+
+
+def test_missing_env_leaves_the_artist_unlinked_and_reports_it(private_artist, monkeypatch):
+    """מחשב שני שעוד לא העתיקו אליו את הערך: הבוט עולה, ואומר מה חסר"""
+    monkeypatch.delenv("TEST_CHAT_ID")
+    artists.load_artist.cache_clear()
+    assert artists.artist_for_chat(777) is None
+    assert artists.missing_chat_env() == {"private": "TEST_CHAT_ID"}
+
+
+def test_bad_value_in_env_is_a_clear_error_without_the_value(private_artist, monkeypatch):
+    monkeypatch.setenv("TEST_CHAT_ID", "my-secret")
+    artists.load_artist.cache_clear()
+    with pytest.raises(artists.ArtistError, match="TEST_CHAT_ID") as error:
+        artists.load_artist("private")
+    assert "my-secret" not in str(error.value)

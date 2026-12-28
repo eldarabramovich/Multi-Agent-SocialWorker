@@ -1,5 +1,6 @@
 # כמה אמנים במערכת אחת. כל אמן הוא תיקייה ב-data/artists/<id>/ עם שני קבצים:
 #   artist.json: שם, ז'אנר לחוקר, איפה ב-.env נמצאים פרטי האינסטגרם שלו, ו-chat_ids בטלגרם
+#                (או chat_env: שם המשתנה ב-.env שמחזיק אותם, כי הריפו ציבורי)
 #   profile.md:  הפרופיל שהקופירייטר והמבקר מקבלים (הקול, הדוגמאות, מה אסור)
 # הסודות (טוקנים) לא כאן: רק השמות של המשתנים ב-.env
 import json
@@ -29,6 +30,15 @@ class ArtistError(Exception):
     pass
 
 
+def _env_chats(config):
+    """ה-chat_ids שנשמרים ב-.env ולא בקובץ: "123" או "123, 456". ריק אם המשתנה חסר"""
+    name = config.get("chat_env")
+    try:
+        return [int(x) for x in os.getenv(name, "").split(",") if x.strip()] if name else []
+    except ValueError:
+        raise ArtistError(f"{name} in .env must be numbers, separated by commas") from None
+
+
 @lru_cache  # נקרא פעם אחת לכל אמן, ונשמר בזיכרון
 def load_artist(artist_id):
     folder = ARTISTS_DIR / artist_id
@@ -37,7 +47,8 @@ def load_artist(artist_id):
         profile = (folder / "profile.md").read_text(encoding="utf-8")
     except FileNotFoundError as e:
         raise ArtistError(f"artist '{artist_id}' is missing {Path(e.filename).name}") from None
-    return {"id": artist_id, **config, "profile": profile}
+    chats = list(dict.fromkeys([*config.get("chat_ids", []), *_env_chats(config)]))
+    return {"id": artist_id, **config, "chat_ids": chats, "profile": profile}
 
 
 def styles_for(artist_id):
@@ -65,11 +76,17 @@ def linked_chats():
     return {chat_id for artist_id in list_artists() for chat_id in load_artist(artist_id).get("chat_ids", [])}
 
 
+def missing_chat_env():
+    """{אמן: שם המשתנה} לאמנים שה-chat_id שלהם אמור להיות ב-.env ואינו שם (למשל במחשב השני)"""
+    names = {artist_id: load_artist(artist_id).get("chat_env") for artist_id in list_artists()}
+    return {artist_id: name for artist_id, name in names.items() if name and not os.getenv(name, "").strip()}
+
+
 def link_chat(artist_id, chat_id):
     """מוסיף chat_id ל-artist.json. עובד מיד, בלי להפעיל את הבוט מחדש"""
     path = ARTISTS_DIR / artist_id / "artist.json"
     config = json.loads(path.read_text(encoding="utf-8"))
-    if chat_id not in config.setdefault("chat_ids", []):
+    if chat_id not in config.setdefault("chat_ids", []) and chat_id not in _env_chats(config):
         config["chat_ids"].append(chat_id)
         # קובץ זמני ואז החלפה: אם משהו נופל באמצע הכתיבה, הקונפיג של האמן נשאר שלם
         temp = path.with_suffix(".tmp")

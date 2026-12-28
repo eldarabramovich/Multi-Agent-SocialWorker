@@ -23,7 +23,8 @@ from bot.onboarding import ADMIN_CHAT_ID
 from agents.intake import build_topic, parse_message, question_text
 from core.rules import is_credit_line, switch_language, text_language, with_language
 from core.artists import (
-    ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, language_for, linked_chats, load_artist, questions_for, styles_for,
+    ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, language_for, linked_chats, load_artist, missing_chat_env,
+    questions_for, styles_for,
 )
 from core.covers import cover_kind, cover_prefix
 from core.invites import InviteError, redeem_invite
@@ -953,6 +954,8 @@ def main():
         raise SystemExit("TELEGRAM_BOT_TOKEN is missing in .env")
     # מי שהצטרף עם קישור שמור ב-artist.json, ולא ב-.env
     ALLOWED_CHAT_IDS.update(linked_chats())
+    for artist_id, name in missing_chat_env().items():
+        log.warning(f"{name} is missing in .env: artist {artist_id} is not connected to Telegram")
     if not ALLOWED_CHAT_IDS:
         log.warning("TELEGRAM_ALLOWED_CHAT_IDS is empty: nobody is allowed yet. Send /start to get your chat_id")
 
