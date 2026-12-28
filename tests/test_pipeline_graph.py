@@ -5,9 +5,13 @@
 
 כל הסוכנים מזויפים (mock): בלי מודל, בלי רשת, בלי DB אמיתי.
 ה-checkpoint נשמר בזיכרון (InMemorySaver) ולא ב-data/checkpoints.db.
+בטסטים של הקובץ עצמו (journal mode) הוא נשמר בקובץ זמני.
 
 הרצה:  python -m pytest tests/test_pipeline_graph.py -v
 """
+import sqlite3
+from contextlib import closing
+
 import pytest
 from langgraph.types import Command
 
@@ -125,3 +129,82 @@ def test_too_many_rejections_close_the_run(graph):
     assert state.values["human_rounds"] == pipeline.MAX_HUMAN_ROUNDS + 1
     # טיוטה ראשונה + כתיבה מחדש אחרי כל דחייה מותרת. הדחייה האחרונה לא כותבת
     assert len(graph.songs_seen) == 1 + pipeline.MAX_HUMAN_ROUNDS
+
+
+# ---------- הקובץ של ה-checkpoints: לא במצב WAL ----------
+# WAL צריך זיכרון משותף בין התהליכים, וזה לא אמין בתיקייה של Windows שמשותפת עם Docker (28.12: קובץ פגום)
+
+def journal_mode(path):
+    """חיבור חדש ונפרד: מה שכתוב בקובץ, ולא מה שהחיבור של הגרף חושב"""
+    with closing(sqlite3.connect(path)) as conn:
+        return conn.execute("PRAGMA journal_mode").fetchone()[0]
+
+
+def saved_checkpoints(path):
+    with closing(sqlite3.connect(path)) as conn:
+        return conn.execute("SELECT count(*) FROM checkpoints").fetchone()[0]
+
+
+@pytest.fixture
+def open_graph(graph, monkeypatch, tmp_path):
+    """פותח את הגרף דרך get_graph, כמו הבוט והדשבורד, על קובץ זמני. כל קריאה = תהליך חדש"""
+    path = tmp_path / "checkpoints.db"
+    monkeypatch.setattr(pipeline, "CHECKPOINT_DB", str(path))
+    opened = []
+
+    def opener():
+        monkeypatch.setattr(pipeline, "_graph", None)
+        opened.append(pipeline.get_graph())
+        return opened[-1]
+
+    opener.path = path
+    yield opener
+    for g in opened:
+        g.checkpointer.conn.close()
+
+
+def test_checkpoint_file_is_not_wal_after_a_run(open_graph):
+    g = open_graph()
+    config = start(g)
+    assert waiting_for_human(g, config)
+    assert saved_checkpoints(open_graph.path) > 0       # באמת נשמר, ורק אז בודקים את המצב
+    assert journal_mode(open_graph.path) == "delete"
+    assert not open_graph.path.with_name("checkpoints.db-wal").exists()
+    assert g.checkpointer.conn.execute("PRAGMA busy_timeout").fetchone()[0] == pipeline.BUSY_TIMEOUT_MS
+
+
+def test_existing_wal_file_is_converted_and_keeps_its_runs(open_graph):
+    """הקובץ שכבר קיים אצלנו הוא WAL. ההרצות שמחכות בו לא הולכות לאיבוד"""
+    with closing(sqlite3.connect(open_graph.path, check_same_thread=False)) as conn:
+        old = pipeline.build_graph(checkpointer=pipeline.SqliteSaver(conn))
+        config = start(old)
+    assert journal_mode(open_graph.path) == "wal"
+
+    g = open_graph()
+    assert waiting_for_human(g, config)
+    g.invoke(Command(resume={"decision": "approved"}), config)
+    assert g.get_state(config).values["human_decision"]["decision"] == "approved"
+    assert journal_mode(open_graph.path) == "delete"
+
+
+def test_bot_and_dashboard_on_the_same_file(open_graph):
+    """שני חיבורים פתוחים יחד: מה שאחד שמר, השני רואה וממשיך. הפתיחה השנייה לא מחזירה ל-WAL"""
+    bot = open_graph()
+    config = start(bot)
+    dashboard = open_graph()
+    assert waiting_for_human(dashboard, config)
+    dashboard.invoke(Command(resume={"decision": "approved"}), config)
+    start(bot, run_id="another-run")
+    assert not waiting_for_human(bot, config)
+    assert journal_mode(open_graph.path) == "delete"
+
+
+def test_stuck_in_wal_is_a_clear_error(open_graph):
+    """מישהו מחזיק את הקובץ ב-WAL: אומרים את זה, ולא ממשיכים בשקט במצב המסוכן"""
+    with closing(sqlite3.connect(open_graph.path)) as other:
+        other.execute("PRAGMA journal_mode=WAL")
+        other.execute("CREATE TABLE t (x)")
+        with pytest.raises(RuntimeError, match="WAL"):
+            open_graph()
+    open_graph()    # השתחרר: הפתיחה הבאה מצליחה
+    assert journal_mode(open_graph.path) == "delete"

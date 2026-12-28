@@ -27,7 +27,7 @@ def common_columns(conn, table, skip=()):
 
 
 def read_only(path):
-    """פותחים את הקובץ של המחשב השני לקריאה בלבד. checkpoints.db שמור במצב WAL,
+    """פותחים את הקובץ של המחשב השני לקריאה בלבד. checkpoints.db ישן (לפני 28.12) שמור במצב WAL,
     ובפתיחה רגילה SQLite מנסה ליצור לידו קבצי עזר. מקובץ שחולץ מארכיון זה נכשל"""
     return Path(path).resolve().as_uri() + "?mode=ro&immutable=1"
 

@@ -22,6 +22,7 @@ from agents.critic import review
 MAX_REVISIONS = 2       # סבבי תיקון אוטומטיים לפי המבקר. אמן יכול לקבוע אחרת: "max_revisions" ב-artist.json
 MAX_HUMAN_ROUNDS = 3    # כמה פעמים האדם יכול לדחות ולבקש גרסה חדשה
 CHECKPOINT_DB = "data/checkpoints.db"
+BUSY_TIMEOUT_MS = 10_000  # הבוט והדשבורד כותבים לאותו קובץ: מי שמגיע שני מחכה, ולא נכשל מיד
 
 
 class State(TypedDict):
@@ -292,14 +293,34 @@ def build_graph(checkpointer=None):
 _graph = None
 
 
+def open_checkpointer(path):
+    """ה-checkpointer על קובץ, במצב DELETE ולא WAL.
+
+    WAL מתאם בין תהליכים דרך זיכרון משותף (קובץ -shm), וזה לא אמין בתיקייה של Windows
+    שמשותפת עם Docker. ב-28.12 הקובץ נפגם. setup() מפעיל WAL בעצמו, ולכן הסדר חשוב:
+    קודם setup(), ורק אחריו DELETE. setup() לא רץ שוב על אותו saver, אז זה נשאר."""
+    conn = sqlite3.connect(path, check_same_thread=False)
+    try:
+        saver = SqliteSaver(conn)
+        saver.setup()
+        conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+        mode = conn.execute("PRAGMA journal_mode=DELETE").fetchone()[0]
+        if mode != "delete":
+            raise sqlite3.OperationalError(f"journal_mode is {mode}")
+    except sqlite3.OperationalError as e:
+        conn.close()
+        raise RuntimeError(f"{path} stays in WAL mode, another process holds it ({e}). "
+                           "Stop the bot and the dashboard, then start them again") from e
+    return saver
+
+
 def get_graph():
     # גרף אחד עם checkpointer, שנוצר פעם אחת לכל התוכנית.
     # check_same_thread=False: הבוט מריץ את הגרף מ-threads שונים
     global _graph
     if _graph is None:
         Path("data").mkdir(exist_ok=True)
-        conn = sqlite3.connect(CHECKPOINT_DB, check_same_thread=False)
-        _graph = build_graph(checkpointer=SqliteSaver(conn))
+        _graph = build_graph(checkpointer=open_checkpointer(CHECKPOINT_DB))
     return _graph
 
 
