@@ -251,15 +251,24 @@ def set_run_status(run_id, status):
         conn.execute("UPDATE runs SET status = ?, updated_at = ? WHERE run_id = ?", (status, now(), run_id))
 
 
-def list_undecided_runs(limit=10):
+def run_artist(run_id):
+    """של איזה אמן ההרצה. None אם אין הרצה כזאת"""
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute("SELECT artist_id FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+    return row[0] if row else None
+
+
+def list_undecided_runs(limit=10, artist_id=None):
+    """artist_id=None: של כל האמנים"""
     # הרצות שהמבקר כבר סיים איתן, אבל אין עדיין החלטה של אדם.
     # חלקן מחכות באמת, וחלקן ישנות מלפני שהיה checkpoint. הבוט בודק את זה מול הגרף
     with sqlite3.connect(DB_PATH) as conn:
         rows = conn.execute(
             """SELECT run_id FROM runs
                WHERE status IN ('approved', 'flagged') AND human_decision IS NULL
+                 AND (? IS NULL OR artist_id = ?)
                ORDER BY started_at DESC LIMIT ?""",
-            (limit,),
+            (artist_id, artist_id, limit),
         ).fetchall()
     return [r[0] for r in rows]
 

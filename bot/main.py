@@ -19,6 +19,7 @@ from telegram.ext import (
 )
 
 from bot import onboarding
+from bot.onboarding import ADMIN_CHAT_ID
 from agents.intake import build_topic, parse_message, question_text
 from core.rules import is_credit_line, switch_language, text_language, with_language
 from core.artists import (
@@ -28,9 +29,9 @@ from core.covers import cover_kind, cover_prefix
 from core.invites import InviteError, redeem_invite
 from core.memory import load_memory, training_progress
 from core.references import TAGS, add_reference, load_references, split_bulk, update_reference
-from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs
+from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs, run_artist
 from core.notify import send_alert
-from core.publisher import cancel_post, due_posts, list_posts, publish_post
+from core.publisher import cancel_post, due_posts, get_post, list_posts, publish_post
 from pipeline import MAX_HUMAN_ROUNDS, last_event, pending_question, resume_pipeline, run_song, stream_pipeline
 
 load_dotenv()
@@ -394,11 +395,21 @@ async def join(update: Update, code: str):
         f"היי {load_artist(artist_id)['name']}, אתה מחובר! ✅\nכתוב לי על מה הפוסט הראשון שלך 🎤")
 
 
+def visible_artist(chat_id):
+    """של איזה אמן הצ'אט הזה רואה הרצות ופוסטים. None = של כולם, רק למפעיל"""
+    return None if chat_id == ADMIN_CHAT_ID else current_artist(chat_id)
+
+
+def may_change(chat_id, owner):
+    """מותר לשנות רק מה ששייך לאמן של הצ'אט. מי שלא מורשה מקבל "לא מצאתי", כמו מזהה שלא קיים"""
+    return visible_artist(chat_id) in (None, owner)
+
+
 async def pending(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # הרצות שהתחילו בכל מקום (דשבורד, טרמינל, הבוט) ועצרו לאדם.
     # בזכות ה-checkpoint, אפשר להמשיך כל אחת מהן מכאן
     found = 0
-    for run_id in list_undecided_runs():
+    for run_id in list_undecided_runs(artist_id=visible_artist(update.effective_chat.id)):
         question = await asyncio.to_thread(pending_question, run_id)
         if question:
             await send_question(update.message, run_id, question)
@@ -413,7 +424,8 @@ async def forget(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("שימוש: /forget <run_id>\nה-run_id מופיע בסוף כל הודעה של פוסט")
         return
     run_id = context.args[0]
-    if await asyncio.to_thread(exclude_from_memory, run_id):
+    allowed = may_change(update.effective_chat.id, run_artist(run_id))
+    if allowed and await asyncio.to_thread(exclude_from_memory, run_id):
         log.info(f"Run {run_id} excluded from memory")
         await update.message.reply_text(f"🧹 לא אלמד מההחלטה על {run_id}")
     else:
@@ -426,7 +438,8 @@ async def close(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("שימוש: /close <run_id>")
         return
     run_id = context.args[0]
-    if await asyncio.to_thread(close_stuck_run, run_id):
+    allowed = may_change(update.effective_chat.id, run_artist(run_id))
+    if allowed and await asyncio.to_thread(close_stuck_run, run_id):
         log.info(f"Stuck run {run_id} closed manually")
         await update.message.reply_text(f"✅ ההרצה {run_id} נסגרה ידנית")
     else:
@@ -434,7 +447,7 @@ async def close(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def scheduled(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    posts = await asyncio.to_thread(list_posts, ["scheduled"])
+    posts = await asyncio.to_thread(list_posts, ["scheduled"], artist_id=visible_artist(update.effective_chat.id))
     if not posts:
         await update.message.reply_text("אין פוסטים מתוזמנים 👌")
         return
@@ -448,7 +461,8 @@ async def unschedule(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("שימוש: /unschedule <id>\nה-id מופיע ב-/scheduled")
         return
     post_id = int(context.args[0])
-    if await asyncio.to_thread(cancel_post, post_id):
+    allowed = may_change(update.effective_chat.id, (get_post(post_id) or {}).get("artist_id"))
+    if allowed and await asyncio.to_thread(cancel_post, post_id):
         await update.message.reply_text(f"🗑 פוסט #{post_id} בוטל")
     else:
         await update.message.reply_text("לא מצאתי פוסט מתוזמן עם ה-id הזה.")

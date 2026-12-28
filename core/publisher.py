@@ -119,12 +119,16 @@ def cancel_post(post_id):
     return False
 
 
-def list_posts(statuses=None, limit=20):
-    query = "SELECT * FROM posts"
-    params = []
+def list_posts(statuses=None, limit=20, artist_id=None):
+    """artist_id=None: של כל האמנים"""
+    where, params = [], []
     if statuses:
-        query += f" WHERE status IN ({','.join('?' * len(statuses))})"
-        params = list(statuses)
+        where.append(f"status IN ({','.join('?' * len(statuses))})")
+        params += statuses
+    if artist_id:
+        where.append("artist_id = ?")
+        params.append(artist_id)
+    query = "SELECT * FROM posts" + (f" WHERE {' AND '.join(where)}" if where else "")
     query += " ORDER BY scheduled_at DESC LIMIT ?"
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
