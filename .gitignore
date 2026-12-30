@@ -230,6 +230,9 @@ data/*.db-shm
 data/*.db-wal
 data/song_cache/
 
+# פרופיל ישן, עותק מקומי בלבד. מקור האמת: data/artists/<id>/profile.md
+data/artist_profile.md
+
 # גיבויים ושחזורים: נתונים אמיתיים, והריפו ציבורי
 backups/
 data/backup-*/
