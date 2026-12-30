@@ -232,6 +232,7 @@ data/song_cache/
 
 # גיבויים ושחזורים: נתונים אמיתיים, והריפו ציבורי
 backups/
+data/backup-*/
 data/before-restore-*/
 data/.restore-*/
 data/.heartbeat

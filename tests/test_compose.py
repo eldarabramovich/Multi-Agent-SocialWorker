@@ -1,4 +1,5 @@
 """הקונפיג של השרת: מה שאסור שיקרה בטעות. קורא את ה-YAML בלי Docker."""
+import subprocess
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -57,3 +58,11 @@ def test_health_checks():
 def test_backups_never_reach_git_or_the_image():
     for name in (".gitignore", ".dockerignore"):
         assert "backups/" in (ROOT / name).read_text(encoding="utf-8").split()
+
+
+def test_no_database_is_tracked_by_git():
+    """ה-DB מחזיק טיוטות והחלטות של אנשים אמיתיים, והריפו ציבורי"""
+    tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    if tracked.returncode:
+        pytest.skip("not a git checkout")
+    assert not [f for f in tracked.stdout.splitlines() if ".db" in Path(f).name]
