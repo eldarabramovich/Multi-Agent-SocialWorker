@@ -4,10 +4,11 @@ import json
 import pytest
 
 import bot.main as bot
+import agents.copywriter as copywriter
 import core.artists as artists
 from agents.intake import build_topic
 from agents.song_researcher import parse_topic
-from core.covers import cover_prefix
+from core.covers import cover_prefix, foreign_cover_tags, topic_kind
 from core.rules import credit_line, is_cover_topic, is_credit_line
 
 SLOTS = {"song": "Someone Like You", "original_artist": "Adele"}
@@ -96,3 +97,62 @@ def test_default_practice_topics_fit_the_artist(singer):
 def test_the_bot_builds_the_topic_with_the_artist(singer):
     topic = bot.topic_for({"type": "cover", "slots": SLOTS, "language": None}, "x", singer)
     assert topic.startswith(cover_prefix({"role": "singer"}))
+
+
+# ---------- האשטאג הקאבר: אותו מקור כמו שורת הקרדיט ----------
+
+ALL_TAGS = ["#basscover", "#vocalcover", "#pianocover", "#drumcover", "#guitarcover"]
+
+
+@pytest.mark.parametrize("artist, own", [
+    ({"role": "singer"}, "#vocalcover"),
+    (player("bass"), "#basscover"),
+    (player("פסנתר"), "#pianocover"),
+    (player("drums"), "#drumcover"),
+    (player("גיטרה חשמלית"), "#guitarcover"),
+    ({"role": "producer"}, None),               # בלי כלי: רק #cover
+    (player("גיטרה ופסנתר"), None),
+])
+def test_cover_hashtag_matches_the_artist(artist, own):
+    topic = build_topic({"type": "cover", "slots": SLOTS}, "x", artist)
+    foreign = foreign_cover_tags([*ALL_TAGS, "#cover", "#coversong"], topic_kind(topic))
+    assert foreign == [tag for tag in ALL_TAGS if tag != own]
+
+
+@pytest.mark.parametrize("tag, foreign", [
+    ("#BassCovers", True), ("#bassguitarcover", True), ("#keyscover", True), ("#קאבר_בס", True), ("#קאברבס", True),
+    ("#vocalscover", False), ("#קאברשירה", False),
+    ("#arcticmonkeyscover", False),             # להקה, לא "keys cover"
+    ("#rockcover", False), ("#bassist", False),
+])
+def test_only_another_instrument_is_foreign_for_a_singer(tag, foreign):
+    assert foreign_cover_tags([tag], "שירה") == ([tag] if foreign else [])
+
+
+def test_bass_guitar_is_the_bassist_own_instrument():
+    assert foreign_cover_tags(["#basscover", "#bassguitarcover"], "בס") == []
+    assert foreign_cover_tags(["#doublebasscover"], "בס") == ["#doublebasscover"]
+
+
+@pytest.mark.parametrize("song", ["ג'אם רוק על ריף מקורי", "סוג פוסט: הופעה\nמה האמן אמר: x", "קאבר לשיר של Tool", ""])
+def test_a_topic_without_a_known_cover_is_not_checked(song):
+    """לא קאבר: את זה בודק hashtag_not_cover. הודעה גולמית: לא יודעים, אז לא נוגעים"""
+    assert topic_kind(song) is None
+    assert foreign_cover_tags(ALL_TAGS, None) == []
+
+
+@pytest.mark.parametrize("detail", ["", "\nמה האמן אמר: One take, no edits", "\nמה האמן אמר: הקלטתי בטייק אחד"])
+@pytest.mark.parametrize("kind, kept", [("שירה", ["#cover"]), ("בס", ["#basscover", "#cover"])])
+def test_writer_drops_the_wrong_hashtag_in_every_path(monkeypatch, singer, kind, kept, detail):
+    """שורת קרדיט, המילים של האמן וטיוטה רגילה: שלושה מסלולים, ובשניים הראשונים הכללים לא רצים"""
+    calls = []
+
+    def fake(song, **_):
+        calls.append(song)
+        return {"versions": [{"style": s, "text": "Halo, in one take."} for s in ("a", "b", "c")],
+                "hashtags": ["#basscover", "#cover"]}, 0.0
+
+    monkeypatch.setattr(copywriter, "write_post", fake)
+    drafts, _ = copywriter.write_post_checked(f"קאבר {kind} ל-Halo של Beyonce{detail}", artist_id=singer)
+    assert drafts["hashtags"] == kept
+    assert len(calls) == 1                      # מורידים בקוד, בלי לשלם על סבב תיקון

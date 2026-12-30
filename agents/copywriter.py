@@ -190,6 +190,15 @@ def write_post(song, run_id=None, research=None, previous=None, feedback=None, m
     return data, cost
 
 
+def drop_foreign_cover_tags(drafts, song):
+    """#basscover בפוסט של זמרת: יורד בקוד. סבב תיקון במודל בשביל האשטאג אחד הוא בזבוז"""
+    from core.covers import foreign_cover_tags, topic_kind
+    foreign = foreign_cover_tags(drafts["hashtags"], topic_kind(song))
+    if foreign:
+        print(f"[rules] removed hashtags of another instrument: {foreign}")
+        drafts["hashtags"] = [tag for tag in drafts["hashtags"] if tag not in foreign]
+
+
 def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     """write_post + אכיפה בקוד. משתמשים בזה בפרודקשן ובסט הבדיקות, כדי ששניהם יבדקו אותו דבר.
     1. נושא בלי פרט מהאמן: שורת קרדיט שנבנית בקוד, בלי טקסט מהמודל
@@ -208,6 +217,7 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
         cost = (cost or 0) + (retry_cost or 0)
     if drafts is None:
         return drafts, cost
+    drop_foreign_cover_tags(drafts, song)   # לפני הכול: שורת קרדיט ומילים של האמן יוצאות בלי בדיקת כללים
 
     # האמן כתב פוסט שלם: זה הטקסט, בכל שלוש הגרסאות. הכללים לא נבדקים, כי זה הקול שלו
     ready = ready_post(song)
@@ -247,6 +257,7 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     cost = (cost or 0) + (fix_cost or 0)
     if fixed is not None:
         drafts = fixed
+        drop_foreign_cover_tags(drafts, song)
     drafts["rule_fix_round"] = True  # בשביל המדידה: כמה טיוטות ראשונות הפרו כלל
     left = violations(drafts, rules, detail, language, cover, facts)
     if left:

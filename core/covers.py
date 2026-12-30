@@ -1,7 +1,7 @@
 """איך קוראים לקאבר של האמן: "bass cover", "vocal cover", "piano cover".
 
 הסוג נקבע פעם אחת, מ-role ו-instrument ב-artist.json, ונכנס לנושא: "קאבר שירה ל-X של Y".
-משם כולם קוראים אותו מהנושא (שורת הקרדיט, חוקר השירים, הזיכרון), ואף אחד מהם לא צריך להכיר את האמן.
+משם כולם קוראים אותו מהנושא (שורת הקרדיט, האשטאג הקאבר, חוקר השירים, הזיכרון), ואף אחד מהם לא צריך להכיר את האמן.
 
 לא בטוחים? "cover" בלי כלי. "cover" תמיד נכון, ו-"bass cover" לזמרת הוא טעות שמתפרסמת.
 """
@@ -52,3 +52,25 @@ def cover_prefix(artist):
 
 def credit_suffix(kind):
     return f" {ENGLISH[kind]} cover." if kind else " cover."
+
+
+def topic_kind(song):
+    """סוג הקאבר שכתוב בנושא: "שירה", "" אם זה קאבר בלי כלי, או None אם הנושא הוא לא קאבר מוכר"""
+    lines = (song or "").strip().splitlines()
+    match = BARE_COVER.match(lines[0]) if lines else None
+    return (match["kind"] or "") if match else None
+
+
+# האשטאג של קאבר בכלי מסוים: "#basscover", "#קאבר_בס". הכלים מ-KINDS, בלי רווחים כמו בהאשטאג.
+# רק התאמה מלאה: "#arcticmonkeyscover" נגמר ב-"keyscover", אבל הוא לא קאבר קלידים
+COVER_TAGS = [
+    (kind, re.compile(rf"#(?:(?:{pattern})covers?|קאבר_?(?:{pattern}))".replace(" ", ""), re.I))
+    for kind, _, pattern in [*KINDS, (*VOCAL, "שירה|vocals?")]
+]
+
+
+def foreign_cover_tags(hashtags, kind):
+    """ההאשטאגים שטוענים לקאבר בכלי אחר. kind=None: לא יודעים שזה קאבר, אז לא בודקים"""
+    if kind is None:
+        return []
+    return [tag for tag in hashtags if any(other != kind and rx.fullmatch(tag) for other, rx in COVER_TAGS)]
