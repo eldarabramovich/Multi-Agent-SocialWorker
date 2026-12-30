@@ -1,0 +1,51 @@
+# מה ששונה בשרת. נטען מעל docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# - data הוא named volume על הדיסק של השרת, ולא תיקייה מהריפו. git pull לא נוגע בנתונים
+# - הסודות ב-/opt/bandmate/.env, מחוץ לריפו
+# - השרת לא יכול לפרסם: הטוקנים של אינסטגרם מתאפסים כאן, גם אם מישהו הוסיף אותם ל-.env
+#
+# !override = להחליף את הרשימה מהקובץ הראשי. בלי זה compose מוסיף אליה
+x-server: &server
+  env_file: !override ["${BANDMATE_ENV:-/opt/bandmate/.env}"]
+  logging:                         # בלי הגבלה, הלוגים ממלאים את הדיסק של השרת
+    driver: json-file
+    options: {max-size: 10m, max-file: "5"}
+
+x-no-publishing: &no-publishing
+  INSTAGRAM_ACCESS_TOKEN: ""
+  INSTAGRAM_ACCESS_TOKEN_BASON: ""
+
+services:
+  bot:
+    <<: *server
+    environment: *no-publishing
+    volumes: !override ["data:/app/data", "outputs:/app/outputs"]
+
+  dashboard:
+    <<: *server
+    environment: *no-publishing
+    volumes: !override ["data:/app/data"]
+
+  backup:
+    <<: *server
+    image: bandmate:latest
+    pull_policy: build
+    build: .
+    depends_on: [bot]
+    command: ["python", "-m", "scripts.backup", "--daemon"]
+    environment:
+      <<: *no-publishing
+      TZ: Asia/Jerusalem
+    volumes: !override ["data:/app/data", "backups:/app/backups"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-m", "scripts.backup", "--check"]
+      interval: 10m
+      timeout: 30s
+      start_period: 5m
+
+volumes:
+  data:
+  outputs:
+  backups:

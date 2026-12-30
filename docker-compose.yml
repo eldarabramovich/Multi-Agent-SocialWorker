@@ -8,10 +8,18 @@ services:
     env_file: .env                 # הסודות נקראים מ-.env בזמן ריצה, לא נכנסים ל-image
     environment:
       DEFAULT_ARTIST: ${DEFAULT_ARTIST:-eldar}
+      TZ: Asia/Jerusalem           # בלי זה הקונטיינר ב-UTC, ופוסט שתוזמן ל-18:00 יוצא ב-20:00
     volumes:
       - ./data:/app/data           # מסד הנתונים וקבצי האמנים: נשארים במחשב, לא בקונטיינר
       - ./outputs:/app/outputs
+      - ./backups:/app/backups     # python -m scripts.backup. לא נכנס לגיט
     restart: unless-stopped        # אם הבוט קורס או השרת עולה מחדש, Docker מרים אותו שוב
+    healthcheck:                   # healthy = טלגרם ענה לבוט ב-90 השניות האחרונות (core/health.py)
+      test: ["CMD", "python", "-m", "core.health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
 
   dashboard:
     build: .
@@ -21,6 +29,8 @@ services:
     command: ["streamlit", "run", "dashboard/app.py",
               "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
     env_file: .env
+    environment:
+      TZ: Asia/Jerusalem           # אותו שעון כמו הבוט: הדשבורד קובע שעה, והבוט מפרסם לפיה
     volumes:
       - ./data:/app/data
     ports:

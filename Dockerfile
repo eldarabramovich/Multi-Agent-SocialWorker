@@ -20,7 +20,7 @@ COPY . .
 # לא מריצים כ-root: אם מישהו פורץ לבוט, הוא לא מקבל הרשאות מלאות בקונטיינר.
 # uid 1000 הוא בדרך כלל המשתמש הראשון בשרת לינוקס, וכך יש לו הרשאה לתיקיית data/ שמחוברת מבחוץ.
 RUN useradd --uid 1000 --create-home app \
-    && mkdir -p data outputs \
+    && mkdir -p data outputs backups \
     && chown -R app:app /app
 USER app
 

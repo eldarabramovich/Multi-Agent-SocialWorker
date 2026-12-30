@@ -31,6 +31,7 @@ make fix      # ruff --fix
 make up       # docker compose up -d --build: בוט + דשבורד (localhost:8501)
 make down
 make logs     # לוגים של הבוט
+docker compose exec bot python -m scripts.backup    # גיבוי ל-backups/ (לא נכנס לגיט). שחזור: scripts/restore.py
 python -m scripts.eval_intake eldar            # מדידת סוכן הקליטה על סט הכוונון
 python -m scripts.golden_types eldar            # הכותב על כל סוגי הפוסטים שאינם קאבר (כ-2 סנט)
 python -m scripts.eval_intake eldar --holdout  # על ה-holdout. מקרה שתיקנו לפיו עובר לסט הכוונון
@@ -52,6 +53,7 @@ CI ב-GitHub Actions: lint, אז pytest, אז docker build + smoke test של `im
   - `invites.py`: קישור הזמנה חד-פעמי שמחבר צ'אט בטלגרם לאמן (ADR 0007).
   - `memory.py`: הזיכרון של האמן. `instagram.py`, `publisher.py`, `media.py`: הפרסום.
 - **`bot/main.py`**: adapter לטלגרם (`/new`, `/practice`, אישור, עריכה ודחייה, כפתור 🔁 להחלפת שפה). **`bot/onboarding.py`**: `/onboard` ו-`/invite <artist_id>`.
+- **שרת:** `docker-compose.prod.yml` נטען מעל הקובץ הרגיל. `core/health.py` הוא ה-health check של הבוט.
 - **`dashboard/`**: Streamlit. `app.py` (NOC), `pages/`: Insights, Run, Publish, Onboarding.
 - **`decisions/`**: ADRs.
 - **`docs/ROADMAP.md`**: מפת הפיתוח. ראה למטה. **`docs/coverage_study.md`**: מחקר הכיסוי של הקטלוג.

@@ -229,3 +229,9 @@ data/*.db
 data/*.db-shm
 data/*.db-wal
 data/song_cache/
+
+# גיבויים ושחזורים: נתונים אמיתיים, והריפו ציבורי
+backups/
+data/before-restore-*/
+data/.restore-*/
+data/.heartbeat

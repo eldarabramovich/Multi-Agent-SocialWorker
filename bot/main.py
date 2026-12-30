@@ -18,6 +18,8 @@ from telegram.ext import (
     filters,
 )
 
+from telegram.request import HTTPXRequest
+
 from bot import onboarding
 from bot.onboarding import ADMIN_CHAT_ID
 from agents.intake import build_topic, parse_message, question_text
@@ -26,6 +28,7 @@ from core.artists import (
     ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, language_for, linked_chats, load_artist, missing_chat_env,
     questions_for, styles_for,
 )
+from core import health
 from core.covers import cover_kind, cover_prefix
 from core.invites import InviteError, redeem_invite
 from core.memory import load_memory, training_progress
@@ -910,6 +913,16 @@ async def on_practice_next(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 # ---------- שומר (watchdog) ----------
 
+class PollingRequest(HTTPXRequest):
+    """הבקשה הקבועה לטלגרם ("יש הודעות חדשות?"). תשובה תקינה = הבוט באמת מקבל הודעות.
+    409 (עותק שני עם אותו טוקן) או תקלת רשת לא נחשבים, גם אם התהליך עצמו חי"""
+    async def do_request(self, *args, **kwargs):
+        status, payload = await super().do_request(*args, **kwargs)
+        if status == 200:
+            health.beat()
+        return status, payload
+
+
 async def watchdog(app: Application):
     """רץ ברקע כל עוד הבוט פועל, ומתריע על הרצות תקועות. כמו ניטור ב-NOC"""
     alerted = set()  # כדי לא לשלוח את אותה התראה כל 5 דקות
@@ -981,7 +994,8 @@ def main():
         fallbacks=[CommandHandler("cancel", cancel, filters=allowed)],
     )
 
-    app = Application.builder().token(TOKEN).post_init(post_init).build()
+    app = (Application.builder().token(TOKEN).post_init(post_init)
+           .get_updates_request(PollingRequest(connection_pool_size=1)).build())
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("pending", pending, filters=allowed))
     app.add_handler(CommandHandler("forget", forget, filters=allowed))
@@ -1011,7 +1025,9 @@ def main():
 
     log.info("Bot is running. Press Ctrl+C to stop")
     # polling: הבוט שואל את טלגרם כל כמה שניות אם יש הודעות חדשות. לא צריך שרת
+    health.start()
     app.run_polling()
+    health.stop()   # עצירה מסודרת: השחזור יודע מיד שהבוט לא רץ
 
 
 if __name__ == "__main__":
