@@ -32,6 +32,7 @@ make up       # docker compose up -d --build: בוט + דשבורד (localhost:8
 make down
 make logs     # לוגים של הבוט
 docker compose exec bot python -m scripts.backup    # גיבוי ל-backups/ (לא נכנס לגיט). שחזור: scripts/restore.py
+python -m scripts.delete_artist <artist_id>    # מוחק את כל הנתונים של אמן. קודם מכבים את הבוט
 python -m scripts.eval_intake eldar            # מדידת סוכן הקליטה על סט הכוונון
 python -m scripts.golden_types eldar            # הכותב על כל סוגי הפוסטים שאינם קאבר (כ-2 סנט)
 python -m scripts.eval_intake eldar --holdout  # על ה-holdout. מקרה שתיקנו לפיו עובר לסט הכוונון
