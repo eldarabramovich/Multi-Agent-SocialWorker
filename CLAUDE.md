@@ -17,6 +17,7 @@
 - לפני הרצה שעולה יותר מ-20 סנט: אומרים כמה היא תעלה ומחכים לאישור. החישוב הוא על כל הסבב (לפני, אחרי, חזרות ומבקר), לא על כל פקודה.
 - לא מפרסמים לאינסטגרם בלי שאני מאשר. לא מריצים פרסום אמיתי בטסטים.
 - `data/*.db-shm` ו-`data/*.db-wal` לא נכנסים לגיט.
+- נתונים עוברים **PROD → DEV בלבד, אף פעם לא חזרה**. הדרך היחידה היא `make pull-prod`.
 - הריפו ציבורי כולל `data/artists/` (החלטה מכוונת, בשביל שקיפות). מסדי נתונים וגיבויים לא נכנסים, גם לא בתיקיות (`data/backup-*/`).
 
 ## הסביבה
@@ -32,6 +33,7 @@ make fix      # ruff --fix
 make up       # docker compose up -d --build: בוט + דשבורד (localhost:8501)
 make down
 make logs     # לוגים של הבוט
+make pull-prod   # נתוני PROD ל-data/ המקומי. קודם make down. דורש PROD_SSH=user@host ב-.env
 docker compose exec bot python -m scripts.backup    # גיבוי ל-backups/ (לא נכנס לגיט). שחזור: scripts/restore.py
 python -m scripts.delete_artist <artist_id>    # מוחק את כל הנתונים של אמן. קודם מכבים את הבוט
 python -m scripts.eval_intake eldar            # מדידת סוכן הקליטה על סט הכוונון

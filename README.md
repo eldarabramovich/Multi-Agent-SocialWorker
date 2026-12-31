@@ -119,6 +119,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 It keeps the data in Docker volumes outside the repo, adds a daily backup service, limits log size, and blanks the Instagram tokens, so the server cannot publish. The dashboard listens only on the server itself and is meant to be opened through an SSH tunnel.
 
+`make pull-prod` copies the production data to a development machine: a fresh backup, a hash check on both sides, and a restore. Data moves from production to development only, never back, and a test fails if any code adds a way back.
+
 ## Testing and evaluation
 
 ```bash
@@ -146,7 +148,7 @@ Working today: the Telegram bot, the dashboard, onboarding and Instagram publish
 |---|---|---|
 | 0-5 | The artist's voice, evaluation, the agent graph, human approval, memory, Instagram publishing | Done |
 | 6 | Any artist, not only cover players: post types, intake, language, onboarding, invites | In progress. Left: default styles that follow the artist, and training with real artists |
-| 7 | DevOps | In progress. Done: Docker, CI, health checks, backup and restore, and the bot, the dashboard and a daily backup running on a cloud server (ARM). Left: backups outside the server, then automatic deployment |
+| 7 | DevOps | In progress. Done: Docker, CI, health checks, backup and restore, and the bot, the dashboard and a daily backup running on a cloud server (ARM). Left: automatic backups outside the server, then automatic deployment |
 | 8 | Web app (PWA) for artists who don't use Telegram, then WhatsApp | Planned |
 | 9 | Publishing to Facebook pages | Planned |
 | 10 | Polish, screenshots and a demo video | Planned |

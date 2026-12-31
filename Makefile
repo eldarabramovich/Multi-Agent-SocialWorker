@@ -2,10 +2,10 @@
 # אותן פקודות רצות אצלך, ב-CI ובשרת, ולכן אין "אצלי זה עובד".
 # הערה: בתוך Makefile ההזחה חייבת להיות טאב, לא רווחים.
 
-.PHONY: help install test lint fix build up down logs
+.PHONY: help install test lint fix build up down logs pull-prod
 
 help:            ## מציג את רשימת הפקודות
-	@grep -E '^[a-z]+:.*##' Makefile | sed 's/:.*## /\t/'
+	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*## /\t/'
 
 install:         ## מתקין חבילות לפיתוח (כולל pytest ו-ruff)
 	python -m pip install -r requirements-dev.txt
@@ -30,3 +30,6 @@ down:            ## עוצר הכול (הנתונים ב-data/ נשארים)
 
 logs:            ## לוגים של הבוט בזמן אמת (Ctrl+C ליציאה)
 	docker compose logs -f bot
+
+pull-prod:       ## מעתיק את נתוני PROD לכאן, בכיוון אחד בלבד. קודם make down
+	python -m scripts.pull_prod
