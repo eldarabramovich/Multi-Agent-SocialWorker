@@ -86,3 +86,23 @@ def test_writer_and_critic_agree_on_invented_details(prompt_for, config):
         assert INVENTED in prompt
         assert "הדוגמאות בפרופיל מספרות על ימים אחרים" in prompt
     assert "הפוסט קצר יותר" in writer            # מה כן לעשות כשאין מספיק פרטים, ולא רק איסור
+
+
+@pytest.mark.parametrize("config", [{}, {"ask_for_comments": False}])
+def test_length_and_layout_come_from_the_examples(prompt_for, config):
+    """31.12: הפרומפט המשותף ביקש "שורות קצרות" מכולם, וליה כותבת פסקה אחת במשפטים ארוכים.
+    הכותב והמבקר חייבים להסכים, אחרת המבקר מוריד ציון format על מה שהכותב עשה נכון"""
+    writer = prompt_for(config)
+    critic.system_prompt.cache_clear()
+    reviewer = critic.system_prompt("a")
+    critic.system_prompt.cache_clear()
+    for prompt in (writer, reviewer):
+        assert "שורות קצרות" not in prompt
+        assert "אורך ומבנה כמו בדוגמאות" in prompt
+        # בלי זה הכותב העתיק גם את ההאשטאגים מסוף הדוגמאות של בסון אל תוך הטקסט (2 מ-18 פוסטים)
+        assert "בלי ההאשטאגים שבסופן" in prompt
+
+
+def test_bason_still_asks_for_short_lines():
+    """אצלו זה חלק מהקול, ולכן זה כתוב בפרופיל שלו"""
+    assert "שורות קצרות" in artists.load_artist("bason")["profile"]

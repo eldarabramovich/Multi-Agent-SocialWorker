@@ -10,9 +10,7 @@
     "token_env": "INSTAGRAM_ACCESS_TOKEN",
     "user_env": "INSTAGRAM_USER_ID"
   },
-  "chat_ids": [
-    459763480
-  ],
+  "chat_ids": [],
   "max_revisions": 0,
   "ask_for_comments": false,
   "detail_question": "רוצה להוסיף פרט? למשל איזו טכניקה, באיזה כיוון, או מה הבס עושה פה",

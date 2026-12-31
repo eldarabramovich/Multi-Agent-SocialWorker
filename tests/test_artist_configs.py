@@ -1,8 +1,10 @@
 """כל אמן אמיתי ב-data/artists מוכן לבוט: סגנונות, שפה, תפקיד ונושאי אימון שמתאימים לו. בלי API."""
+import json
+
 import pytest
 
 import bot.main as bot
-from core.artists import SUPPORTED_LANGUAGES, list_artists, load_artist, questions_for, styles_for
+from core.artists import ARTISTS_DIR, SUPPORTED_LANGUAGES, list_artists, load_artist, questions_for, styles_for
 from core.covers import cover_kind
 
 
@@ -32,3 +34,10 @@ def test_bason_trains_on_his_own_songs_in_hebrew():
 def test_song_names_in_topics_come_from_the_profile(topic):
     for name in topic.split('"')[1::2]:
         assert name in load_artist("bason")["profile"]
+
+
+@pytest.mark.parametrize("artist_id", list_artists())
+def test_no_chat_id_in_the_public_repo(artist_id):
+    """chat_id הוא מזהה אישי, והריפו ציבורי. הוא נשמר ב-bandmate.db (ADR 0007) או ב-.env"""
+    config = json.loads((ARTISTS_DIR / artist_id / "artist.json").read_text(encoding="utf-8"))
+    assert config.get("chat_ids", []) == []
