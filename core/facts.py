@@ -39,13 +39,14 @@ def required_facts(song):
 
 # ---------- דחייה בגלל פרט חסר ----------
 # "חסרים תאריך ומקום": הכותב לא יכול לתקן את זה בלי הפרט. ב-31.12 הוא כתב "[date] at [venue]".
+# גם בקשה היא דחייה כזאת: "תוסיף תאריך ומקום".
 # הזיהוי בקוד: רק 1 מתוך 50 סיבות הדחייה השמורות היא כזאת, אז מודל על כל דחייה הוא בזבוז.
 # ניסוח שלא מזוהה הולך לכותב, כמו קודם.
 
 DETAILS = {
     "date": r"(?<!\w)(?:[ובהלש]{0,3}(?:תאריך|תאריכים|מתי|שעה)|באיזה יום)(?!\w)|\b(?:date|when)\b",
     # "במקום" זה גם "instead", ו"אין מקום ל..." זה לא מקום של הופעה
-    "venue": r"(?<!\w)(?:[וה]{0,2}מקום(?! ל)|ו?איפה)(?!\w)|\b(?:venue|location|where)\b",
+    "venue": r"(?<!\w)(?:[וה]{0,2}מקום(?! ל)|ו?המקום(?= לפוסט)|ו?איפה)(?!\w)|\b(?:venue|location|where)\b",
     "name": r"(?<!\w)[וה]?שם (?:השיר|האלבום|הסינגל|הלהקה|ההופעה)|איך קוראים|\b(?:song|band|album) name\b",
     "with": r"(?<!\w)ו?עם מי(?!\w)|\bwith who",
 }
@@ -56,16 +57,58 @@ LACKS_NEXT = re.compile(
     r"(?<!\w)(?:אין|שכחת|לא (?:כתוב|כתבת|מופיע\w*|מוזכר\w*|הזכרת|ציינת))(?!\w)(?P<next>.{0,25})"
     r"|\b(?:forgot|doesn['’]t (?:say|mention)|no(?= (?:date|venue|location)\b))(?P<next_en>.{0,25})", re.I)
 
+# בקשה: "תוסיף תאריך ומקום". הפרט חייב לבוא מיד אחרי הפועל, חוץ ממילות קישור:
+# "תוסיף בדיחה ותוריד את התאריך" ו-"add a joke when the riff drops" הן לא בקשות לפרט.
+# בלי name: שם השיר כבר בנושא, אז הכותב יכול להוסיף אותו לבד
+ASKS = re.compile(
+    r"(?<!\w)[ושה]{0,2}(?:ת(?:וסיפ|כתב|כניס|ציינ|גיד|זכיר|רשמ|פרט)[יו]|ת(?:וסיף|כתוב|כניס|ציין|גיד|זכיר|רשום|פרט)"
+    r"|ל(?:הוסיף|כתוב|הכניס|ציין|הגיד|הזכיר|רשום|פרט)|צריך|צריכה|צריכים|חייב|חייבים)(?!\w)"
+    r"|\b(?:add|mention|include|write|say|put|needs?)\b", re.I)
+NOT_ASKING = re.compile(r"(?<!\w)(?:לא|אל|בלי|not|don['’]t|no need)\s+(?:[\w'’]+\s+){0,2}$", re.I)
+ASKED = re.compile("|".join(f"(?P<{name}>{DETAILS[name]})" for name in ("date", "venue", "with")), re.I)
+LINKS = re.compile(r"(?:[\s,/&]+|(?<!\w)(?:ו?(?:גם|את|עוד|רק|פשוט|בבקשה|לי|שם|לפוסט|בפוסט|לאנשים|לקהל)"
+                   r"|the|a|and|also|please|in|it|us|people)(?!\w))*", re.I)
+# מה שיכול לבוא אחרי "המקום" בלי להיות המקום עצמו: "המקום של ההופעה", לעומת "המקום בארבי"
+AROUND = re.compile(r"ו?(?:של|ש?ה?הופעה|לבוא|להגיע|לפוסט|בפוסט|בבקשה|גם|זה|שם|ה?שיר|ה?חזרה|ה?אירוע|ה?השקה|ה?בכורה|חסר|חסרים"
+                    r"|of|the|to|in|it|show|gig|post|please|too|also)", re.I)
+
+# המקום כתוב לפני הבקשה: "זה בבארבי, תכניס את המקום"
+PLACE_GIVEN = re.compile(r"(?<!\w)(?:זה|ה?הופעה) ב\w{2,}|\b(?:it['’]?s|it is|show is) (?:at|in) \w", re.I)
+
+
+def _requested(sentence):
+    """אילו פרטים מבקשים להוסיף. ריק אם הפרט עצמו כתוב אחרי הבקשה"""
+    for verb in ASKS.finditer(sentence):
+        if NOT_ASKING.search(sentence[:verb.start()]):
+            continue
+        found, position, last = set(), verb.end(), None
+        while detail := ASKED.match(sentence, LINKS.match(sentence, position).end()):
+            found.add(detail.lastgroup)
+            position, last = detail.end(), detail
+        if not found:
+            continue
+        rest = sentence[position:].strip()
+        words = re.findall(r"[\w'’]+", rest)
+        # "מתי זה קורה" הוא המשך של השאלה. "המקום בארבי" ו-"מתי: בערב" הם כבר התשובה
+        question = re.search(r"(?:מתי|איפה|עם מי|when|where|who)$", last.group(), re.I) and rest[:1] not in tuple(":,-–")
+        answered = 0 < len(words) <= 3 and not question and not any(AROUND.fullmatch(w) for w in words)
+        return set() if answered else found
+    return set()
+
 
 def missing_details(reason):
     """אילו פרטים האמן אומר שחסרים בפוסט, לפי הסדר של DETAILS. ריק = דחייה רגילה, לכותב"""
     if re.search(r"\d", reason):
         return []       # "חסר תאריך: 15.1": הפרט כבר כאן, אין מה לשאול
+    already_there = (PLACE_GIVEN.search(reason)
+                     or any(_has_word(form, reason.lower()) for forms in TIMES for form in forms))
     found = set()
     for sentence in re.split(r"[.;!?\n]", reason):
         weak = LACKS_NEXT.search(sentence)
         where = sentence if LACKS.search(sentence) else (weak["next"] or weak["next_en"] or "") if weak else ""
         found |= {name for name, pattern in DETAILS.items() if re.search(pattern, where, re.I)}
+        if not where and not already_there:
+            found |= _requested(sentence)
     return [name for name in DETAILS if name in found]
 
 

@@ -54,6 +54,50 @@ def test_other_reasons_go_to_the_writer(reason):
     assert missing_details(reason) == []
 
 
+# ---------- בקשה: "תוסיף תאריך ומקום" ----------
+
+@pytest.mark.parametrize("reason, details", [
+    ("תוסיף תאריך ומקום", ["date", "venue"]),
+    ("תכתוב מתי ואיפה", ["date", "venue"]),
+    ("צריך להגיד מתי ואיפה לבוא", ["date", "venue"]),
+    ("תכניס את המקום", ["venue"]),
+    ("תכניס את המקום לפוסט", ["venue"]),
+    ("תציין את התאריך של ההופעה", ["date"]),
+    ("צריך תאריך", ["date"]),
+    ("לא טוב, תוסיף בבקשה גם את התאריך", ["date"]),
+    ("תוסיפי תאריך ומקום, אנשים צריכים לדעת לאן לבוא", ["date", "venue"]),
+    ("תכתוב עם מי ניגנתי", ["with"]),
+    ("add the date and venue", ["date", "venue"]),
+    ("please mention when and where", ["date", "venue"]),
+])
+def test_request_for_a_detail_is_recognized(reason, details):
+    assert missing_details(reason) == details
+
+
+@pytest.mark.parametrize("reason", [
+    "זה בבארבי ביום חמישי, תכניס את זה",        # הפרט כבר בפנים
+    "זה בבארבי, תכניס את המקום לפוסט",
+    "ההופעה בבארבי. תוסיף את המקום",
+    "תוסיף את התאריך, יום חמישי",
+    "תוסיף את המקום: בארבי",
+    "תכניס את המקום, בארבי תל אביב",
+    "תוסיף את המקום בארבי",
+    "add the venue: Barby",
+    "תוסיף הומור",
+    "תפרט יותר על ההופעה",                       # QA-06: אין מילת פרט, אז זה לכותב
+    "אל תוסיף תאריך",
+    "לא צריך להגיד מתי ואיפה",
+    "אני לא חושב שצריך לציין את המקום",
+    "תוסיף בדיחה ותוריד את התאריך",
+    "תכתוב בעברית במקום באנגלית",
+    "תוסיף בדיחה איפה שהבס נכנס",
+    "add a joke when the riff drops",
+    "תוסיף את שם השיר",                          # השם כבר בנושא, והכותב מכיר אותו
+])
+def test_request_without_a_missing_detail_goes_to_the_writer(reason):
+    assert missing_details(reason) == []
+
+
 # ---------- הפרט נכנס לנושא ----------
 
 def test_answer_becomes_a_detail_and_a_required_fact():
