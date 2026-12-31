@@ -83,9 +83,11 @@ def system_prompt(artist_id):
 """ + RUBRIC
 
 
-def evaluate(result):
-    if not result["versions"]:
-        raise ValueError("critic returned no versions")
+def evaluate(result, styles):
+    """styles: הסגנונות שנשלחו לביקורת. בלי ציון לכל אחד מהם, "הגרסה הטובה ביותר" נבחרת ממה שבמקרה חזר"""
+    returned = sorted(v["style"] for v in result["versions"])
+    if returned != sorted(styles):
+        raise ValueError(f"critic scored {returned} instead of {sorted(styles)}")
     for version in result["versions"]:
         values = [version[c] for c in CRITERIA]
         version["average"] = round(sum(values) / len(values), 2)
@@ -143,12 +145,12 @@ def review(song, drafts, run_id=None, artist_id=DEFAULT_ARTIST, memory=None):
     result = None
     success = False
     try:
-        result = evaluate(json.loads(raw))
+        result = evaluate(json.loads(raw), [v["style"] for v in drafts["versions"]])
         success = True
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as e:
         with open(output_path("output.txt"), "w", encoding="utf-8") as f:
             f.write(raw)
-        print(f"Critic failed (stop_reason={response.stop_reason}). Raw answer saved to outputs/output.txt")
+        print(f"Critic failed: {type(e).__name__}: {e} (stop_reason={response.stop_reason}). Raw answer saved to outputs/output.txt")
 
     cost, _ = log_call(artist_id, "critic", MODEL, response, duration_ms, success, run_id)
     return result, cost
