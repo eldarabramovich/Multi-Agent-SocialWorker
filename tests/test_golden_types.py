@@ -17,6 +17,14 @@ def test_every_type_except_cover_is_covered():
     assert {c["type"] for c in CASES} == set(load_catalog()) - {"cover"}
 
 
+def test_an_artist_can_have_a_set_of_their_own():
+    """הסט הכללי הוא על בס ובאנגלית, ולא אומר כלום על זמרת בעברית (31.12)"""
+    lia = gt.load_cases("synthetic_singer_tg")
+    assert lia != CASES and {c["type"] for c in lia} == set(load_catalog()) - {"cover"}
+    assert not [c for c in lia if "בס" in c["message"].split()]
+    assert gt.load_cases("eldar") == CASES
+
+
 def test_good_post_passes():
     assert problems("Thursday night at Barby with the band.", ["#livemusic"]) == []
 

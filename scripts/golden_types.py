@@ -6,6 +6,7 @@
 #
 # הפעלה מתיקיית השורש (בערך 2 סנט):
 #   python -m scripts.golden_types eldar
+# סט משלו לאמן: data/artists/<id>/golden_types.json, באותו מבנה
 import csv
 import json
 import re
@@ -16,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from agents.intake import build_topic
-from core.artists import language_for, load_artist
+from core.artists import ARTISTS_DIR, language_for, load_artist
 from core.rules import check_text, is_request, load_rules, ungrounded, with_language
 from core.utils import output_path
 
@@ -25,8 +26,11 @@ WORKERS = 4  # במקביל: פחות המתנה, ועדיין רחוק ממגב
 CALLED_COVER = re.compile(r"\bcover\b|קאבר", re.I)
 
 
-def load_cases():
-    return json.loads(CASES_PATH.read_text(encoding="utf-8"))["cases"]
+def load_cases(artist_id=None):
+    """הסט של האמן, אם יש לו (data/artists/<id>/golden_types.json), אחרת הסט הכללי"""
+    own = ARTISTS_DIR / artist_id / "golden_types.json" if artist_id else None
+    path = own if own and own.exists() else CASES_PATH
+    return json.loads(path.read_text(encoding="utf-8"))["cases"]
 
 
 def topic_for_case(case, artist_id):
@@ -75,7 +79,7 @@ def run_case(number, case, artist_id):
 
 
 def run(artist_id):
-    cases = load_cases()
+    cases = load_cases(artist_id)
     with ThreadPoolExecutor(WORKERS) as pool:
         results = list(pool.map(lambda pair: run_case(*pair, artist_id), enumerate(cases, 1)))
     rows = [r for case_rows, _, _ in results for r in case_rows]
