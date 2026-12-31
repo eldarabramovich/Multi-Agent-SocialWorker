@@ -200,6 +200,7 @@
 - [x] CI: lint ו-pytest במקביל, ואחריהם build עם smoke test. ירוק אחרי שה-smoke test תפס באג import
 - [ ] להוציא import side effects: יצירת client ו-init\_db בזמן import (קריאת artist.json בחוקר כבר תוקנה, עם טסט רגרסיה)
 - [x] README: 411 טסטים ו-docker compose up (29.12)
+- [x] README לפי השלבים: טבלת מצב, הרצה על שרת, .env.example ותוצאות מעודכנות (31.12). לעדכן את הטבלה כשנסגר שלב
 - [ ] צילומי מסך ודמו בזמן שהשרת רץ
 - [ ] שרת בענן, health check וגיבוי: ראה 7.1
 
