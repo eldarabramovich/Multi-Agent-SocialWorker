@@ -6,14 +6,14 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import core.artists as artists
-from core import invites
+from core import invites, logger
 
 
 @pytest.fixture
 def system(tmp_path, monkeypatch):
     """שני אמנים בתיקייה זמנית, ו-DB זמני"""
     monkeypatch.setattr(artists, "ARTISTS_DIR", tmp_path / "artists")
-    monkeypatch.setattr(invites, "DB_PATH", tmp_path / "test.db")
+    monkeypatch.setattr(logger, "DB_PATH", str(tmp_path / "test.db"))
     for name in ("noa", "dan"):
         folder = tmp_path / "artists" / name
         folder.mkdir(parents=True)
@@ -75,11 +75,49 @@ def test_link_fits_telegram_limits(system):
     assert invites.invite_link("MyBot", code) == f"https://t.me/MyBot?start={code}"
 
 
-def test_link_chat_keeps_the_rest_of_the_config(system):
+def test_the_chat_id_never_reaches_the_public_folder(system):
+    """הריפו ציבורי, וזה מזהה אישי. הקישור כתב אותו ל-artist.json, והיה צריך לזכור לנקות לפני קומיט"""
+    folder = system / "artists"
+    before = {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+    invites.redeem_invite(invites.create_invite("noa"), 987654321)
+    artists.link_chat("dan", 123456789)
+    assert {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()} == before
+
+
+def test_the_link_survives_a_restart(system):
+    invites.redeem_invite(invites.create_invite("noa"), 111)
+    artists.load_artist.cache_clear()                  # כמו תהליך חדש: רק מה שנשמר
+    assert artists.artist_for_chat(111) == "noa"
+    assert artists.linked_chats() == {111}
+
+
+def test_linking_twice_is_once(system):
     artists.link_chat("noa", 111)
-    artists.link_chat("noa", 111)      # פעמיים = פעם אחת
-    config = json.loads((system / "artists" / "noa" / "artist.json").read_text(encoding="utf-8"))
-    assert config == {"name": "noa", "chat_ids": [111]}
+    artists.link_chat("noa", 111)
+    assert artists.load_artist("noa")["chat_ids"] == [111]
+
+
+def test_a_chat_belongs_to_one_artist(system):
+    artists.link_chat("dan", 111)
+    with pytest.raises(artists.ArtistError):
+        artists.link_chat("noa", 111)
+    assert artists.artist_for_chat(111) == "dan"
+
+
+def test_failed_link_keeps_the_invite_valid(system, monkeypatch):
+    """הקוד והחיבור באותו transaction: אם החיבור נכשל, הקישור לא נשרף"""
+    code = invites.create_invite("noa")
+    with monkeypatch.context() as m:
+        m.setattr(invites, "save_link", lambda *a: (_ for _ in ()).throw(sqlite3.OperationalError("disk full")))
+        with pytest.raises(sqlite3.OperationalError):
+            invites.redeem_invite(code, 111)
+    assert artists.artist_for_chat(111) is None
+    assert invites.redeem_invite(code, 111) == "noa"
+
+
+def test_no_database_yet_means_no_links(system):
+    assert artists.load_artist("noa")["chat_ids"] == []
+    assert not (system / "test.db").exists()           # קריאה לא יוצרת קובץ
 
 
 # ---------- chat_id ב-.env: הריפו ציבורי, אז ב-artist.json נשמר רק שם המשתנה ----------
@@ -105,6 +143,7 @@ def test_chat_id_comes_from_env(private_artist):
 def test_linking_a_chat_that_is_in_env_does_not_write_it_to_the_file(private_artist):
     artists.link_chat("private", 777)
     assert json.loads(private_artist.read_text(encoding="utf-8"))["chat_ids"] == []
+    assert artists.load_artist("private")["chat_ids"] == [777, 778]
 
 
 def test_missing_env_leaves_the_artist_unlinked_and_reports_it(private_artist, monkeypatch):

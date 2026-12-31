@@ -708,7 +708,7 @@ async def voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
         warning = (
             f"⚠️ ה-chat_id שלך ({chat_id}) לא רשום אצל אף אמן.\n"
             f"ההחלטות שלך מכאן לא נכנסות לזיכרון של {artist_id}.\n"
-            f"הוסף אותו ל-chat_ids ב-data/artists/{artist_id}/artist.json והפעל את הבוט מחדש.\n\n"
+            f"לחיבור: המפעיל שולח /invite <artist_id>, ואתה פותח את הקישור. בלי הפעלה מחדש.\n\n"
         )
     refs = load_references(artist_id)
     me = sum(r["verdict"] == "me" for r in refs)
@@ -965,7 +965,7 @@ async def post_init(app: Application):
 def main():
     if not TOKEN:
         raise SystemExit("TELEGRAM_BOT_TOKEN is missing in .env")
-    # מי שהצטרף עם קישור שמור ב-artist.json, ולא ב-.env
+    # מי שהצטרף עם קישור שמור ב-DB, ולא ב-.env
     ALLOWED_CHAT_IDS.update(linked_chats())
     for artist_id, name in missing_chat_env().items():
         log.warning(f"{name} is missing in .env: artist {artist_id} is not connected to Telegram")

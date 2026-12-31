@@ -1,14 +1,18 @@
 # כמה אמנים במערכת אחת. כל אמן הוא תיקייה ב-data/artists/<id>/ עם שני קבצים:
-#   artist.json: שם, ז'אנר לחוקר, איפה ב-.env נמצאים פרטי האינסטגרם שלו, ו-chat_ids בטלגרם
-#                (או chat_env: שם המשתנה ב-.env שמחזיק אותם, כי הריפו ציבורי)
+#   artist.json: שם, ז'אנר לחוקר, איפה ב-.env נמצאים פרטי האינסטגרם שלו.
+#                צ'אטים בטלגרם: מי שהתחבר עם קישור נשמר ב-DB. אפשר גם chat_env: שם משתנה ב-.env
 #   profile.md:  הפרופיל שהקופירייטר והמבקר מקבלים (הקול, הדוגמאות, מה אסור)
 # הסודות (טוקנים) לא כאן: רק השמות של המשתנים ב-.env
 import json
 import os
+import sqlite3
+from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
 
 from dotenv import load_dotenv
+
+from core import logger
 
 load_dotenv()
 
@@ -47,7 +51,7 @@ def load_artist(artist_id):
         profile = (folder / "profile.md").read_text(encoding="utf-8")
     except FileNotFoundError as e:
         raise ArtistError(f"artist '{artist_id}' is missing {Path(e.filename).name}") from None
-    chats = list(dict.fromkeys([*config.get("chat_ids", []), *_env_chats(config)]))
+    chats = list(dict.fromkeys([*config.get("chat_ids", []), *_env_chats(config), *_db_chats(artist_id)]))
     return {"id": artist_id, **config, "chat_ids": chats, "profile": profile}
 
 
@@ -82,17 +86,46 @@ def missing_chat_env():
     return {artist_id: name for artist_id, name in names.items() if name and not os.getenv(name, "").strip()}
 
 
+# ---------- צ'אטים שהתחברו עם קישור הזמנה ----------
+# נשמרים ב-DB ולא ב-artist.json: הריפו ציבורי, וזה מזהה אישי. ה-DB לא נכנס לגיט, ונכלל בגיבוי.
+# לא ב-.env: הבוט רץ בקונטיינר ולא יכול לכתוב אליו, והוא נקרא רק בהפעלה.
+
+def _db_chats(artist_id):
+    if not Path(logger.DB_PATH).exists():   # connect היה יוצר קובץ ריק
+        return []
+    with closing(sqlite3.connect(logger.DB_PATH)) as conn:
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'chats'").fetchone():
+            return []
+        return [r[0] for r in conn.execute(
+            "SELECT chat_id FROM chats WHERE artist_id = ? ORDER BY linked_at, chat_id", (artist_id,))]
+
+
+def create_chats_table(conn):
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS chats (
+            chat_id INTEGER PRIMARY KEY,
+            artist_id TEXT NOT NULL,
+            linked_at TEXT NOT NULL
+        )
+    """)
+
+
+def save_link(conn, artist_id, chat_id):
+    """שומר את החיבור ב-transaction של מי שקרא. צ'אט שייך לאמן אחד"""
+    create_chats_table(conn)
+    conn.execute("INSERT OR IGNORE INTO chats (chat_id, artist_id, linked_at) VALUES (?, ?, ?)",
+                 (chat_id, artist_id, logger.now()))
+    (owner,) = conn.execute("SELECT artist_id FROM chats WHERE chat_id = ?", (chat_id,)).fetchone()
+    if owner != artist_id:
+        raise ArtistError(f"this chat is already linked to {owner}")
+
+
 def link_chat(artist_id, chat_id):
-    """מוסיף chat_id ל-artist.json. עובד מיד, בלי להפעיל את הבוט מחדש"""
-    path = ARTISTS_DIR / artist_id / "artist.json"
-    config = json.loads(path.read_text(encoding="utf-8"))
-    if chat_id not in config.setdefault("chat_ids", []) and chat_id not in _env_chats(config):
-        config["chat_ids"].append(chat_id)
-        # קובץ זמני ואז החלפה: אם משהו נופל באמצע הכתיבה, הקונפיג של האמן נשאר שלם
-        temp = path.with_suffix(".tmp")
-        temp.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        temp.replace(path)
-    load_artist.cache_clear()
+    """מחבר צ'אט לאמן. עובד מיד, בלי להפעיל את הבוט מחדש"""
+    if chat_id not in load_artist(artist_id)["chat_ids"]:   # אולי הוא כבר ב-.env
+        with closing(sqlite3.connect(logger.DB_PATH)) as conn, conn:
+            save_link(conn, artist_id, chat_id)
+        load_artist.cache_clear()
 
 
 def instagram_credentials(artist_id):

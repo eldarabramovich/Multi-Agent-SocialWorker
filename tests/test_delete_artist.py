@@ -6,6 +6,7 @@ from contextlib import closing
 import pytest
 from langgraph.checkpoint.sqlite import SqliteSaver
 
+import core.artists as artists
 import core.logger as logger
 from core import health, invites
 from scripts import backup, delete_artist, restore
@@ -19,7 +20,6 @@ def data(tmp_path, monkeypatch):
     folder.mkdir()
     db = folder / "bandmate.db"
     monkeypatch.setattr(logger, "DB_PATH", str(db))
-    monkeypatch.setattr(invites, "DB_PATH", str(db))
     monkeypatch.setattr(invites, "load_artist", lambda _: {})
     monkeypatch.setattr(health, "HEARTBEAT", folder / ".heartbeat")
     for module in (backup, delete_artist, restore):
@@ -33,6 +33,9 @@ def data(tmp_path, monkeypatch):
     for artist in ("noa", "noa_2", "dan"):      # noa_2: שם דומה, אמן אחר
         add_artist(folder, artist)
         invites.create_invite(artist)
+    with closing(sqlite3.connect(db)) as conn, conn:
+        for chat, artist in enumerate(("noa", "noa_2", "dan"), 1):
+            artists.save_link(conn, artist, chat)
     return folder
 
 
@@ -80,7 +83,7 @@ def snapshot(folder):
 
 def test_everything_of_the_artist_is_gone_and_nothing_else(data):
     assert run("noa", "noa") == 0
-    for table in ("runs", "drafts", "llm_calls", "posts", "invites"):
+    for table in ("runs", "drafts", "llm_calls", "posts", "invites", "chats"):
         assert artists_in(data, table) == {"noa_2", "dan"}, table
     for table in ("checkpoints", "writes"):
         assert threads_in(data, table) == {"run-noa_2", "run-dan"}, table

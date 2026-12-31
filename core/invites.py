@@ -3,7 +3,7 @@
 טלגרם קובע את ה-chat_id, ואי אפשר לדעת אותו לפני שהאמן כותב לבוט. לכן הכיוון הפוך:
   1. create_invite(artist_id)     קוד אקראי. נכנס לקישור https://t.me/<bot>?start=<code>
   2. האמן לוחץ Start             טלגרם שולח לבוט /start <code>, ואז ה-chat_id ידוע
-  3. redeem_invite(code, chat_id) בודק את הקוד, ושומר את ה-chat_id ב-artist.json
+  3. redeem_invite(code, chat_id) בודק את הקוד, ושומר את ה-chat_id ב-DB (לא בגיט)
 
 הקישור הוא גם ההרשאה להשתמש בבוט (כל הרצה עולה כסף), ולכן הוא חד-פעמי ועם תוקף.
 ב-DB נשמר רק hash של הקוד: מי שרואה את ה-DB לא יכול להשתמש בהזמנה.
@@ -14,8 +14,8 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
-from core.artists import artist_for_chat, link_chat, load_artist
-from core.logger import DB_PATH
+from core import logger
+from core.artists import artist_for_chat, load_artist, save_link
 
 VALID_DAYS = 7
 
@@ -25,7 +25,7 @@ class InviteError(Exception):
 
 
 def _connect():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(logger.DB_PATH)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS invites (
             code_hash TEXT PRIMARY KEY,
@@ -72,5 +72,7 @@ def redeem_invite(code, chat_id):
         if current not in (None, artist_id):
             raise InviteError(f"הטלגרם הזה כבר מחובר לאמן {load_artist(current)['name']}. "
                               "הקישור עדיין בתוקף: העבר אותו לאמן החדש")
-        link_chat(artist_id, chat_id)
+        if current is None:
+            save_link(conn, artist_id, chat_id)
+    load_artist.cache_clear()   # אחרי ה-commit, אחרת אפשר לשמור ב-cache את המצב הישן
     return artist_id

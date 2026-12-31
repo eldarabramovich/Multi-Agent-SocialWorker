@@ -1,4 +1,4 @@
-"""contract test: אותן תשובות באתר ובטלגרם = אותו אמן. ההבדל היחיד המותר הוא chat_ids.
+"""contract test: אותן תשובות באתר ובטלגרם = אותו אמן, קובץ מול קובץ. החיבור לצ'אט נשמר ב-DB ולא בקבצים.
 
 האתר נבדק דרך העמוד האמיתי (AppTest של Streamlit), אז הטסט תופס גם עמוד שנדרס בטעות (28.12).
 טלגרם נבדק דרך ה-handlers האמיתיים, עם הודעות מזויפות. אין רשת.
@@ -14,7 +14,7 @@ from streamlit.testing.v1 import AppTest
 import bot.main as bot
 import bot.onboarding as tg
 import core.artists as artists
-from core import invites
+from core import logger
 from core import notify
 from core import onboarding as ob
 
@@ -38,7 +38,7 @@ def system(tmp_path, monkeypatch):
         monkeypatch.setattr(ob, "ARTISTS_DIR", folder)
         artists.load_artist.cache_clear()
         return folder
-    monkeypatch.setattr(invites, "DB_PATH", tmp_path / "test.db")
+    monkeypatch.setattr(logger, "DB_PATH", str(tmp_path / "test.db"))
     monkeypatch.setattr(notify, "bot_username", lambda: "TestBot")
     monkeypatch.setattr(bot, "ALLOWED_CHAT_IDS", {ADMIN, ARTIST})
     monkeypatch.setattr(tg, "ADMIN_CHAT_ID", ADMIN)
@@ -114,7 +114,7 @@ def telegram_answers(chat, answers):
 def files(folder):
     (path,) = folder.glob("*/artist.json")
     config = json.loads(path.read_text(encoding="utf-8"))
-    return path.parent.name, config.pop("chat_ids"), config, (path.parent / "profile.md").read_text(encoding="utf-8")
+    return path.parent.name, config, (path.parent / "profile.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("answers", [PLAYER, SINGER], ids=["player", "singer"])
@@ -126,10 +126,8 @@ def test_same_answers_give_the_same_artist(system, answers):
     telegram_answers(chat, answers)
     chat.press("onb:save")
 
-    web_id, web_chats, *web_rest = files(web)
-    tg_id, tg_chats, *tg_rest = files(telegram)
-    assert (web_id, web_rest) == (tg_id, tg_rest)
-    assert web_chats == [] and tg_chats == [ARTIST]
+    assert files(web) == files(telegram)
+    assert artists.artist_for_chat(ARTIST) == files(telegram)[0]
 
 
 # ---------- טלגרם: מה שמיוחד לערוץ ----------

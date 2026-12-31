@@ -11,6 +11,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from core.artists import create_chats_table
 from core.logger import DB_PATH, init_db
 
 DATA = Path("data")
@@ -106,6 +107,13 @@ def merge_main(other_path):
                      list(values.values()))
         added += 1
     counts["posts"] = added
+
+    # chats: חיבורים לטלגרם. צ'אט שכבר מחובר אצלך נשאר כמו שהוא
+    create_chats_table(conn)
+    before = conn.total_changes
+    if columns(conn, "other", "chats"):
+        conn.execute("INSERT OR IGNORE INTO main.chats SELECT chat_id, artist_id, linked_at FROM other.chats")
+    counts["chats"] = conn.total_changes - before
 
     conn.commit()
     conn.execute("DETACH DATABASE other")
