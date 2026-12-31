@@ -6,6 +6,7 @@ import time
 from functools import lru_cache
 from core.artists import DEFAULT_ARTIST, load_artist, styles_for
 from core.logger import init_db, log_call, log_error, new_run_id, DB_PATH
+from core.rules import INVENTED
 from core.utils import output_path
 
 load_dotenv()
@@ -36,6 +37,9 @@ RUBRIC = """
 אם בתיאור יש "מה האמן אמר" וגרסה לא משתמשת בפרט הזה, או מחליפה אותו בתחושה כללית, ציון ה-voice שלה לכל היותר 3.
 אם בתיאור יש "עובדה על השיר" וגרסה לא בנויה סביבה, ציון ה-voice שלה לכל היותר 3. אם גרסה מוסיפה עובדה שלא נמצאת בתיאור, ציון ה-facts שלה לכל היותר 2.
 אם גרסה מדברת על כמה השיר או החלק קשה, קל או מאתגר, ציון ה-voice שלה לכל היותר 2. התלהבות מהריף ("crazy riff") היא לא דיבור על קושי.
+
+{invented}
+אם בגרסה יש פרט מומצא, ציון ה-facts שלה לכל היותר 2, וכתוב ב-feedback איזה פרט. רגש או דעה הם לא פרט מומצא.
 
 ## פורמט התשובה
 לכל גרסה כתוב ב-feedback משפט אחד: מה בדיוק לתקן.
@@ -80,7 +84,7 @@ def system_prompt(artist_id):
 
 ## האמן
 {load_artist(artist_id)["profile"]}
-""" + RUBRIC
+""" + RUBRIC.replace("{invented}", INVENTED)
 
 
 def evaluate(result, styles):

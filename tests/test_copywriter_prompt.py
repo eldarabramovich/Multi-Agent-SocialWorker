@@ -10,6 +10,7 @@ import pytest
 import core.artists as artists
 from agents import critic
 from agents.copywriter import system_prompt
+from core.rules import INVENTED
 
 ASKS = "מסתיימת בבקשה מהקהל לכתוב בתגובות"
 BASON_PHRASES = ("תכתבו לי אתם", "שימו אוזן")
@@ -71,3 +72,17 @@ def test_bason_still_has_his_phrases():
 def test_eldar_turned_it_off():
     config = json.loads(open("data/artists/eldar/artist.json", encoding="utf-8").read())
     assert config["ask_for_comments"] is False
+
+
+@pytest.mark.parametrize("config", [{}, {"ask_for_comments": False}])
+def test_writer_and_critic_agree_on_invented_details(prompt_for, config):
+    """31.12: "בלי פרטים מומצאים" לא הספיק. חלק מההמצאות הועתקו מהדוגמאות של ליה עצמה (תה שהתקרר,
+    כיסאות לא תואמים), והמבקר לא ידע שזו המצאה. שניהם חייבים לקבל אותה הגדרה"""
+    writer = prompt_for(config)
+    critic.system_prompt.cache_clear()
+    reviewer = critic.system_prompt("a")
+    critic.system_prompt.cache_clear()
+    for prompt in (writer, reviewer):
+        assert INVENTED in prompt
+        assert "הדוגמאות בפרופיל מספרות על ימים אחרים" in prompt
+    assert "הפוסט קצר יותר" in writer            # מה כן לעשות כשאין מספיק פרטים, ולא רק איסור
