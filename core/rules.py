@@ -116,7 +116,7 @@ def ready_post(song):
     """האמן כתב את הפוסט בעצמו: משתמשים בו כמו שהוא. הסוכן לא משכתב, רק בוחר האשטאגים"""
     if READY_MARK not in song:
         return None
-    text = song.split(READY_MARK, 1)[1].strip()
+    text = strip_meta(song.split(READY_MARK, 1)[1]).strip()     # הבוט מוסיף את שורת השפה אחרי הפוסט
     # שורות שהן רק האשטאגים יורדות מהטקסט: ההאשטאגים הולכים לשדה שלהם, אחרת הם יופיעו פעמיים
     lines = [l for l in text.splitlines() if not (l.split() and all(w.startswith("#") for w in l.split()))]
     return "\n".join(lines).strip()
