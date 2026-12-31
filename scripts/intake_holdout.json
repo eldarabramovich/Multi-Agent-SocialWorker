@@ -14,6 +14,10 @@
     {"text": "השיר שלי 'גלים' בחוץ, בעברית", "type": "release", "missing": [], "language": "he"},
     {"text": "new single dropping soon", "type": "release", "missing": ["title"]},
     {"text": "מחפש מתופף ללהקה, מי בעניין?", "type": "other", "missing": []},
-    {"text": "חג שמח לכולם", "type": "other", "missing": []}
+    {"text": "חג שמח לכולם", "type": "other", "missing": []},
+    {"text": "בוחרים סט ליסט להופעה הקרובה", "type": "behind", "missing": [], "event_missing": ["venue", "date"]},
+    {"text": "cover of Bleed by Meshuggah, warming up for our gig in March", "type": "cover", "missing": [], "event_missing": ["venue"]},
+    {"text": "תרגול סלאפ לפני ההופעה ביום שני בלבונטין", "type": "jam", "missing": []},
+    {"text": "ג'אם סלאפ אחרי ההופעה אמש", "type": "jam", "missing": []}
   ]
 }

@@ -6,6 +6,7 @@
                   (נמוך = הבוט מציק, כמו ספירת המילים)
   ask recall      מכל הפעמים שבאמת היה חסר משהו, בכמה הבוט שאל
                   (נמוך = הכותב ממציא, כי לא שאלו)
+  event           בכמה הודעות זוהה נכון מה לשאול על אירוע עתידי (או שאין מה)
   exact missing   בכמה הודעות רשימת החסרים זהה בדיוק לתווית
                   (מחמיר יותר: "הופעה הלילה" שחסר בה רק מקום, ולא גם תאריך)
 
@@ -32,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from agents.intake import parse_message
+from agents.intake import missing_event, parse_message
 from core.logger import new_run_id
 from core.utils import output_path
 
@@ -67,8 +68,11 @@ def main():
             "missing_expected": case["missing"],
             "missing_got": got_missing,
             # השאלה שהבוט ישאל או לא: זה מה שהאמן מרגיש
-            "should_ask": bool(case["missing"]),
-            "would_ask": bool(got_missing) if result else None,
+            "should_ask": bool(case["missing"] or case.get("event_missing")),
+            "would_ask": bool(got_missing or missing_event(result)) if result else None,
+            "event_expected": case.get("event_missing", []),
+            "event_got": missing_event(result) if result else None,
+            "event": json.dumps(result.get("event"), ensure_ascii=False) if result else "",
             "slots": json.dumps(result["slots"], ensure_ascii=False) if result else "",
             # משבצות רשות שחייבות להימצא. missing לא מכסה אותן, כי הן רשות
             "slots_not_found": [s for s in case.get("slots", []) if result and s not in result["slots"]],
@@ -78,7 +82,7 @@ def main():
             "language_expected": case.get("language", ""),
             "language_got": (result.get("language") or "") if result else "",
         })
-        print(f"{i:2}/{len(cases)} type={got_type} missing={got_missing}")
+        print(f"{i:2}/{len(cases)} type={got_type} missing={got_missing} event_missing={missing_event(result)}")
 
     ok = [r for r in rows if r["type_got"] is not None]
     failed = len(rows) - len(ok)
@@ -92,6 +96,10 @@ def main():
     print(f"ask recall:     {ratio(len(asked_and_needed), len(needed))}")
     exact = sum(sorted(r["missing_got"]) == sorted(r["missing_expected"]) for r in ok)
     print(f"exact missing:  {ratio(exact, len(ok))}")
+    print(f"event:          {ratio(sum(r['event_got'] == r['event_expected'] for r in ok), len(ok))}")
+    for r in ok:
+        if r["event_got"] != r["event_expected"]:
+            print(f"  wrong event: case {r['case']} got={r['event_got']} expected={r['event_expected']} event={r['event']}")
     labeled = sum(len(c.get("slots", [])) for c, result in zip(cases, results) if result)
     if labeled:
         lost = sum(len(r["slots_not_found"]) for r in rows)

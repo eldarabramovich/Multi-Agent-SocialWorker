@@ -43,7 +43,7 @@ def test_jam_message_needs_no_question():
     result = intake.parse_message(JAM, "eldar", client=fake)
     assert result == {"type": "jam",
                       "slots": {"what": "ג'אם על טראק רנדומלי", "technique": "סלאפ"},
-                      "missing": [], "language": None}
+                      "missing": [], "language": None, "event": None}
 
 
 def test_live_without_date_reports_missing():
@@ -161,3 +161,83 @@ def test_request_uses_schema_from_catalog():
     assert {"venue", "technique", "song"} <= set(item["properties"]["name"]["enum"])
     # השאלות בפרומפט מנוסחות לפי התפקיד של האמן (player)
     assert "מה עשית אחרת בחלק שלך?" in fake.calls[0]["system"]
+
+# ---------- אירוע עתידי, בכל סוג פוסט ----------
+# 31.12, PROD: "קטע מהחזרות להופעת הבכורה" הוא behind, ושם אין מקום ותאריך, אז הבוט לא שאל
+
+REHEARSAL = "קטע מהחזרות להופעת הבכורה של האלבום"
+
+
+def parse_event(post="behind", slots=None, **event):
+    answer = {"type": post, "slots": slots or {"what": "חזרה"},
+              "event": {"status": "upcoming", "venue": "", "date": "", **event}}
+    return intake.parse_message(REHEARSAL, "eldar", client=FakeClient(answer))
+
+
+@pytest.mark.parametrize("event, question", [
+    ({}, "איפה האירוע? מתי?"),
+    ({"date": "ביום חמישי"}, "איפה האירוע?"),
+    ({"venue": "בארבי"}, "מתי האירוע?"),
+    ({"venue": "בארבי", "date": "ביום חמישי"}, None),
+    ({"status": "past"}, None),
+    ({"status": "none"}, None),
+])
+def test_upcoming_event_is_asked_about_in_any_type(event, question):
+    assert intake.question_text(parse_event(**event)) == question
+
+
+def test_live_post_is_not_asked_twice():
+    result = parse_event("live", {"venue": "בארבי"})
+    assert result["event"] is None and intake.question_text(result) == "מתי?"
+
+
+def test_missing_slot_and_event_are_one_question():
+    result = parse_event("release", {"about": "אלבום"}, date="ביום חמישי")
+    assert intake.question_text(result) == "איך קוראים לשיר? איפה האירוע?"
+
+
+@pytest.mark.parametrize("event", [None, "upcoming", {"status": "soon"}, {"status": "upcoming", "venue": None}])
+def test_odd_event_answer_does_not_break_the_intake(event):
+    answer = {"type": "behind", "slots": {"what": "חזרה"}, "event": event}
+    result = intake.parse_message(REHEARSAL, "eldar", client=FakeClient(answer))
+    assert result["type"] == "behind" and result["missing"] == []
+
+
+def test_the_answer_must_appear_in_the_post():
+    from core.facts import required_facts
+    topic = intake.build_topic(parse_event(venue="בארבי", date="ביום חמישי"), REHEARSAL)
+    assert required_facts(topic) == ["בארבי", "מתי: ביום חמישי"]
+
+
+def test_skipped_question_adds_no_fact():
+    from core.facts import required_facts
+    assert required_facts(intake.build_topic(parse_event(), REHEARSAL)) == []
+
+
+def test_release_date_and_event_date_both_stay():
+    from core.facts import required_facts
+    result = parse_event("release", {"title": "Night Shift", "date": "ביום שישי"}, venue="בארבי", date="ב-12.2")
+    assert required_facts(intake.build_topic(result, "x")) == ["Night Shift", "מתי: ביום שישי", "בארבי", "מתי: ב-12.2"]
+
+
+@pytest.mark.parametrize("venue, date, detail", [
+    ("זאפה", "ביום חמישי", "לקראת האירוע: זאפה, ביום חמישי"),
+    ("Zappa", "January 12", "Next show: Zappa, January 12"),      # באנגלית זה נכנס לפוסט כמו שהוא
+])
+def test_cover_keeps_the_event(venue, date, detail):
+    # נושא של קאבר לא כולל את ההודעה המקורית, אז בלי זה האירוע נעלם
+    from core.facts import required_facts
+    from core.rules import credit_line
+    result = parse_event("cover", {"song": "Schism", "original_artist": "Tool"}, venue=venue, date=date)
+    topic = intake.build_topic(result, "x", BASSIST)
+    assert topic.splitlines()[0] == "קאבר בס ל-Schism של Tool"
+    assert detail in topic and required_facts(topic) == [venue, f"מתי: {date}"]
+    assert credit_line(topic) is None
+
+
+def test_schema_asks_for_the_event():
+    fake = FakeClient({"type": "jam", "slots": {"what": "x"}})
+    intake.parse_message(JAM, "eldar", client=fake)
+    schema = fake.calls[0]["output_config"]["format"]["schema"]
+    assert "event" in schema["required"]
+    assert schema["properties"]["event"]["required"] == ["status", "venue", "date"]

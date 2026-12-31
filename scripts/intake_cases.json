@@ -18,7 +18,7 @@
     {"text": "יוצא סינגל חדש בשבוע הבא", "type": "release", "missing": ["title"]},
     {"text": "my first original track is out, it's called Gravity", "type": "release", "missing": []},
     {"text": "יום באולפן, מקליטים את הבס לאלבום", "type": "behind", "missing": []},
-    {"text": "ככה נראית החזרה שלנו לפני הופעה", "type": "behind", "missing": []},
+    {"text": "ככה נראית החזרה שלנו לפני הופעה", "type": "behind", "missing": [], "event_missing": ["venue", "date"]},
     {"text": "מראה את הפדלבורד החדש שלי", "type": "behind", "missing": []},
     {"text": "סרטון מהחדר", "type": "behind", "missing": ["what"]},
     {"text": "מנגן ריף שכתבתי אתמול בדרופ C", "type": "jam", "missing": []},
@@ -32,6 +32,16 @@
     {"text": "האלבום Night Shift יוצא ביום שישי", "type": "release", "missing": [], "slots": ["title", "date"]},
     {"text": "קאבר ל-Schism של Tool ביחד עם נועה על תופים", "type": "cover", "missing": [], "slots": ["with"]},
     {"text": "ג'אם פאנק, ועל המסך כתוב 'כשהמתופף מאחר לחזרה'", "type": "jam", "missing": [], "slots": ["hook"]},
-    {"text": "קאבר ל-Billie Jean של Michael Jackson, הטקסט על הסרטון: nobody invited the bassist", "type": "cover", "missing": [], "slots": ["hook"]}
+    {"text": "קאבר ל-Billie Jean של Michael Jackson, הטקסט על הסרטון: nobody invited the bassist", "type": "cover", "missing": [], "slots": ["hook"]},
+    {"text": "קטע מהחזרות להופעת הבכורה של האלבום", "type": "behind", "missing": [], "event_missing": ["venue", "date"]},
+    {"text": "חזרה אחרונה לפני ההופעה בשבת בבארבי", "type": "behind", "missing": []},
+    {"text": "מתרגל את הסולו לקראת ההופעה ביום חמישי", "type": "jam", "missing": [], "event_missing": ["venue"]},
+    {"text": "קאבר ל-Schism של Tool, חימום לקראת ההופעה שלנו בזאפה", "type": "cover", "missing": [], "event_missing": ["date"]},
+    {"text": "האלבום Night Shift יוצא, ועושים לו מסיבת השקה", "type": "release", "missing": [], "event_missing": ["venue", "date"]},
+    {"text": "behind the scenes: rehearsing for our show at Barby next week", "type": "behind", "missing": []},
+    {"text": "מפרקים את הציוד אחרי ההופעה של אתמול", "type": "behind", "missing": []},
+    {"text": "תודה לכל מי שבא להופעה!", "type": "other", "missing": []},
+    {"text": "קאבר ל-Throne של Bring Me the Horizon, שיר שניגנתי בהופעה הראשונה שלי", "type": "cover", "missing": []},
+    {"text": "השיר החדש Gravity יוצא ביום שישי, הנה קטע מהאולפן", "type": "release", "missing": []}
   ]
 }

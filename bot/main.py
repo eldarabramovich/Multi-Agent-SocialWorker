@@ -22,7 +22,7 @@ from telegram.request import HTTPXRequest
 
 from bot import onboarding
 from bot.onboarding import ADMIN_CHAT_ID
-from agents.intake import build_topic, parse_message, question_text
+from agents.intake import build_topic, missing_event, parse_message, question_text
 from core.rules import is_credit_line, switch_language, text_language, with_language
 from core.artists import (
     ARTISTS_DIR, DEFAULT_ARTIST, artist_for_chat, language_for, linked_chats, load_artist, missing_chat_env,
@@ -523,7 +523,7 @@ async def got_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # הסוכן נכשל: ההתנהגות הישנה, כדי שהאמן לא ייתקע בגלל תקלה
         question = questions_for(artist_id)["detail"] if len(topic.split()) < MIN_WORDS else None
     else:
-        log.info(f"Intake: type={intake['type']} missing={intake['missing']}")
+        log.info(f"Intake: type={intake['type']} missing={intake['missing']} event_missing={missing_event(intake)}")
         question = question_text(intake, load_artist(artist_id).get("role", "default"))
         context.user_data["intake"] = intake
 

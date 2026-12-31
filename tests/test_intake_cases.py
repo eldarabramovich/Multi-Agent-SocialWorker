@@ -42,6 +42,9 @@ def test_holdout_does_not_overlap_tuning_set():
 def test_labels_match_catalog(case):
     assert case.get("language") in (None, "en", "he")
     required = load_catalog()[case["type"]]["required"]
+    # אירוע עתידי: בהופעה עצמה (live) מקום ותאריך הם כבר משבצות חובה, אז אין שם שאלה נפרדת
+    assert set(case.get("event_missing", [])) <= {"venue", "date"}
+    assert not (case["type"] == "live" and case.get("event_missing"))
     assert set(case["missing"]) <= set(required), "missing must list only required slots"
     # התווית עקבית עם הקוד: אם כל החובה חסרה, missing_required מסכים
     if set(case["missing"]) == set(required):
