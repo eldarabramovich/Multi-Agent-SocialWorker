@@ -176,6 +176,15 @@ def missing_event(result):
     return [name for name in EVENT_QUESTIONS if not event[name]] if event else []
 
 
+def log_summary(result):
+    """שורה ללוג: אילו משבצות התמלאו ומה חסר. רק שמות, בלי מה שהאמן כתב.
+    event=None: לא זוהה אירוע עתידי. event=[]: זוהה, בלי מקום ובלי תאריך"""
+    event = result.get("event")
+    found = None if event is None else [name for name, value in event.items() if value]
+    return (f"type={result['type']} slots={list(result['slots'])} missing={result['missing']} "
+            f"event={found} event_missing={missing_event(result)}")
+
+
 def event_text(event):
     """בשפה שבה האמן כתב: פרט שכולו באנגלית נכנס לפוסט כמו שהוא (artist_words)"""
     known = ", ".join(value for value in event.values() if value) if event else ""

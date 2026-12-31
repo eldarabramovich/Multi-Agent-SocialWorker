@@ -63,3 +63,41 @@ def test_nothing_missing_means_no_question(chat):
     chat.understood = [intake(venue="בארבי", date="ביום חמישי")]
     chat.say(bot.got_topic, FIRST)
     assert chat.said == [] and len(chat.songs) == 1
+
+
+# ---------- הלוג: מה סוכן הקליטה מילא ----------
+# 31.12, הרצה 2e148b51e48d: בלוג היה רק "type=behind missing=[]", ולא היה אפשר לדעת מה מילא את what
+
+def intake_lines(caplog):
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("Intake")]
+
+
+def test_the_log_says_which_slots_were_filled(chat, caplog):
+    caplog.set_level("INFO", logger="bot")
+    chat.understood = [intake(venue="בארבי"), intake(venue="בארבי", date="ב-15 בינואר")]
+    chat.say(bot.got_topic, FIRST)
+    chat.say(bot.got_details, "ב-15 בינואר")
+    assert intake_lines(caplog) == [
+        "Intake: type=behind slots=['what'] missing=[] event=['venue'] event_missing=['date']",
+        "Intake after answer: type=behind slots=['what'] missing=[] event=['venue', 'date'] event_missing=[]",
+    ]
+
+
+def test_no_event_is_not_the_same_as_an_empty_event(chat, caplog):
+    """None = המודל לא ראה אירוע. [] = ראה אירוע, ולא מצא עליו כלום"""
+    caplog.set_level("INFO", logger="bot")
+    chat.understood = [{**intake(), "event": None}, intake()]
+    chat.say(bot.got_topic, FIRST)
+    chat.say(bot.got_topic, FIRST)
+    without, empty = intake_lines(caplog)
+    assert "event=None event_missing=[]" in without
+    assert "event=[] event_missing=['venue', 'date']" in empty
+
+
+def test_the_log_has_names_and_not_what_the_artist_wrote(chat, caplog):
+    """הלוג נקרא גם על ידי מי שמתפעל את השרת. התוכן עצמו כבר שמור ב-DB, בנושא של ההרצה"""
+    caplog.set_level("INFO", logger="bot")
+    chat.understood = [intake(venue="בארבי", date="ביום חמישי")]
+    chat.say(bot.got_topic, FIRST)
+    line, = intake_lines(caplog)
+    assert not any(value in line for value in ("חזרה", "בארבי", "ביום חמישי", FIRST))
