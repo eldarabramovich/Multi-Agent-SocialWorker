@@ -58,7 +58,7 @@ CI ב-GitHub Actions: lint, אז pytest, אז docker build + smoke test של `im
 - **שרת:** `docker-compose.prod.yml` נטען מעל הקובץ הרגיל. `core/health.py` הוא ה-health check של הבוט.
 - **`dashboard/`**: Streamlit. `app.py` (NOC), `pages/`: Insights, Run, Publish, Onboarding.
 - **`decisions/`**: ADRs.
-- **`docs/ROADMAP.md`**: מפת הפיתוח. ראה למטה. **`docs/coverage_study.md`**: מחקר הכיסוי של הקטלוג.
+- **`docs/ROADMAP.md`**: מפת הפיתוח. ראה למטה. **`docs/coverage_study.md`**: מחקר הכיסוי של הקטלוג. **`docs/manual_qa.md`**: QA ידני לפני כל פריסה ל-PROD.
 
 ### עקרונות הארכיטקטורה
 - **Ports and Adapters:** core אחד, ערוצים דקים (טלגרם, דשבורד, ובשלב 8 גם PWA). לוגיקה לא נכנסת ל-adapter.
