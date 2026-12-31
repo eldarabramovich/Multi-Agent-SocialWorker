@@ -12,7 +12,14 @@
   "chat_ids": [],
   "max_revisions": 0,
   "rules": {
-    "banned_phrases": [],
+    "banned_phrases": [
+      "תעקבו",
+      "לינק בביו",
+      "אש",
+      "🔥",
+      "וואו",
+      "אחי"
+    ],
     "banned_patterns": []
   }
 }

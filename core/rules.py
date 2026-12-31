@@ -3,7 +3,7 @@
 # אז מה שחייב לקרות נאכף כאן. אותן בדיקות רצות בפרודקשן (copywriter) ובסט הבדיקות (scripts/golden_set.py).
 #
 # הכללים של כל אמן נמצאים ב-artist.json, תחת "rules":
-#   "banned_phrases":  ביטויים אסורים (בלי תלות באותיות גדולות)
+#   "banned_phrases":  ביטויים אסורים, כמילים שלמות (בלי תלות באותיות גדולות). כוכבית בסוף = קידומת: "negotiat*"
 #   "banned_patterns": ביטויים רגולריים, לרעיון שלם ולא למשפט אחד (למשל כל אזכור של comments)
 #   "no_questions":    true = אסור "?" בטקסט
 import re
@@ -162,6 +162,24 @@ def looks_like_caption(text):
     return latin > hebrew and len(text.split()) >= 6
 
 
+# אותיות השימוש שנדבקות לתחילת מילה בעברית, עד ארבע ביחד: "האש", "באש", "וכשהאש"
+HEBREW_PREFIXES = "[והבלכמש]{0,4}"
+
+
+def has_phrase(phrase, text):
+    """האם הביטוי מופיע בטקסט כמילים שלמות. "אש" תופס את "באש" ולא את "הראשונה".
+    מגבלה: מילה אחרת שנראית כמו אות שימוש + הביטוי נתפסת גם היא ("חם" תופס את "לחם")"""
+    core = phrase.strip().rstrip("*").strip()
+    if not core:
+        return False
+    # גבול מילה רק ליד אות או ספרה. לאימוג'י אין גבול: "חדש🔥"
+    start = r"(?<!\w)" if re.match(r"\w", core) else ""
+    if re.match("[א-ת]", core):
+        start += HEBREW_PREFIXES
+    end = r"(?!\w)" if re.search(r"\w$", core) and not phrase.strip().endswith("*") else ""
+    return re.search(start + re.escape(core) + end, text, re.IGNORECASE) is not None
+
+
 def check_text(text, hashtags, rules, detail, language=None, cover=True, facts=()):
     """מחזיר את רשימת הכללים שהטקסט הפר. ריקה = עבר.
     language: השפה שהפוסט חייב להיות בה. כלל בקוד, לא רק בקשה בפרומפט.
@@ -174,8 +192,8 @@ def check_text(text, hashtags, rules, detail, language=None, cover=True, facts=(
         problems.append(f"language:{LANG_NAMES[language]}")
     low = text.lower()
     for phrase in rules.get("banned_phrases", []):
-        if phrase.lower() in low:
-            problems.append(f"phrase:{phrase}")
+        if has_phrase(phrase, text):
+            problems.append(f"phrase:{phrase.rstrip('*')}")
     for pattern in rules.get("banned_patterns", []):
         match = re.search(pattern, low)
         if match:

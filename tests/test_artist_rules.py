@@ -80,3 +80,29 @@ def test_plain_hebrew_that_only_looks_like_a_request_passes(text):
 ])
 def test_follow_as_a_plain_verb_passes(text):
     assert check_text(text, [], RULES, detail=True) == []
+
+
+@pytest.mark.parametrize("text", ["how to negotiate a contract", "Negotiating is a skill"])
+def test_the_deliberate_prefix_still_works(text):
+    assert "phrase:negotiat" in check_text(text, [], RULES, detail=True)
+
+
+# ---------- ליה אורן, האמנית הסינתטית ----------
+
+LIA = Path(__file__).parent.parent / "data" / "artists" / "synthetic_singer_tg"
+LIA_RULES = json.loads((LIA / "artist.json").read_text(encoding="utf-8"))["rules"]
+LIA_CAPTIONS = [line[2:] for line in (LIA / "profile.md").read_text(encoding="utf-8").splitlines() if line.startswith("> ")]
+
+
+def test_her_own_captions_follow_her_rules():
+    """ההתאמה בתוך מילה פסלה 2 מ-5 הכיתובים שלה: "אש" בתוך "הראשונה" ו"אשאיר" (31.12)"""
+    assert len(LIA_CAPTIONS) == 5
+    assert [check_text(c, [], LIA_RULES, detail=True, language="he") for c in LIA_CAPTIONS] == [[]] * 5
+
+
+@pytest.mark.parametrize("text, phrase", [
+    ("תעקבו לעוד שירים", "תעקבו"), ("הלינק בביו", "לינק בביו"), ("ההופעה הייתה אש", "אש"),
+    ("שיר חדש 🔥", "🔥"), ("וואו, איזה ערב", "וואו"), ("תודה אחי", "אחי"),
+])
+def test_her_six_phrases_are_enforced(text, phrase):
+    assert f"phrase:{phrase}" in check_text(text, [], LIA_RULES, detail=True)

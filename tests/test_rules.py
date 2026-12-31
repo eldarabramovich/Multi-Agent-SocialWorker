@@ -200,3 +200,45 @@ def test_ungrounded_translation_blind_spot():
 ])
 def test_is_credit_line(text, expected):
     assert is_credit_line(text) is expected
+
+
+# ---------- ביטוי אסור: מילה שלמה ----------
+
+def banned(phrase, text):
+    return [p for p in check_text(text, [], {"banned_phrases": [phrase]}, detail=True) if p.startswith("phrase:")]
+
+
+@pytest.mark.parametrize("text", [
+    "אש", "איזו אש!", "האש בעיניים", "חום ואש", "לשחק באש", "קרוב לאש", "חם כאש", "ברחתי מאש", "ידעתי שאש שורפת",
+    "וכשהאש כבתה", "\"אש\"", "אש,", "אש-אמת",
+])
+def test_hebrew_word_is_banned_also_with_prefix_letters(text):
+    assert banned("אש", text) == ["phrase:אש"]
+
+
+@pytest.mark.parametrize("text", ["בשורה הראשונה", "אולי אשאיר את הסדק", "כאב ראש", "האשמה שלי", "איש", "אשה"])
+def test_banned_word_inside_another_word_is_fine(text):
+    assert not banned("אש", text)
+
+
+def test_banned_phrase_of_several_words():
+    assert banned("לינק בביו", "הלינק בביו מחכה")
+    assert not banned("into its world", "into its worldwide tour")
+    assert banned("into its world", "Pulled Into Its World.")
+
+
+@pytest.mark.parametrize("text", ["שיר חדש🔥", "🔥🔥🔥", "🔥 יצא"])
+def test_banned_emoji_does_not_need_word_boundaries(text):
+    assert banned("🔥", text) == ["phrase:🔥"]
+
+
+def test_star_means_every_word_that_starts_like_this():
+    for word in ("negotiate", "negotiating", "Negotiation"):
+        assert banned("negotiat*", f"I had to {word} it") == ["phrase:negotiat"]
+    assert not banned("negotiat*", "it was renegotiated")     # קידומת, ולא באמצע מילה
+    assert not banned("negotiat", "negotiating")
+
+
+@pytest.mark.parametrize("phrase", ["*", " ", ""])
+def test_an_empty_phrase_bans_nothing(phrase):
+    assert not banned(phrase, "סתם פוסט")
