@@ -200,12 +200,19 @@ def has_phrase(phrase, text):
     return re.search(start + re.escape(core) + end, text, re.IGNORECASE) is not None
 
 
+def is_empty(text):
+    """אין בטקסט אף אות או ספרה: ריק, רווחים, או רק אימוג'י"""
+    return not any(c.isalnum() for c in text)
+
+
 def check_text(text, hashtags, rules, detail, language=None, cover=True, facts=()):
     """מחזיר את רשימת הכללים שהטקסט הפר. ריקה = עבר.
     language: השפה שהפוסט חייב להיות בה. כלל בקוד, לא רק בקשה בפרומפט.
     cover=False: הפוסט הוא לא קאבר, אז אסור האשטאג עם cover (פוסט על 1000 עוקבים קיבל #basscover, 25.12)
     facts: פרטים שחייבים להופיע בטקסט (core/facts.py)"""
-    problems = [f"missing_fact:{fact}" for fact in missing_facts(facts, text)]
+    # שאר הבדיקות מחפשות מה אסור, ובטקסט ריק אין כלום: בלי השורה הזאת הוא עובר
+    problems = ["empty_text"] if is_empty(text) else []
+    problems += [f"missing_fact:{fact}" for fact in missing_facts(facts, text)]
     if not cover:
         problems += [f"hashtag_not_cover:{h}" for h in hashtags if "cover" in h.lower()]
     if language and text_language(text) not in (None, language):
@@ -316,9 +323,11 @@ def violations_feedback(drafts, found):
     lines = [f"- {style}: {', '.join(problems)}\n  הטקסט: {texts[style]}" for style, problems in found.items()]
     # "תוריד את מה שהפר" לא מתאים לפרט שחסר: אותו צריך להוסיף
     add = any(p.startswith("missing_fact:") for problems in found.values() for p in problems)
+    empty = any("empty_text" in problems for problems in found.values())
     return (
         "## הפרות כללים שהקוד מצא\n" + "\n".join(lines)
         + "\n\nתקן רק את הגרסאות שמופיעות כאן, ותוריד את מה שהפר את הכלל. "
         "אל תנסח את אותו רעיון במילים אחרות. גרסאות שלא מופיעות כאן השאר בדיוק כמו שהן."
         + ("\nmissing_fact הוא פרט חובה שחסר בטקסט: תוסיף אותו, בשפת הפוסט." if add else "")
+        + ("\nempty_text הוא גרסה בלי טקסט: תכתוב אותה מההתחלה, לפי הסגנון שלה." if empty else "")
     )

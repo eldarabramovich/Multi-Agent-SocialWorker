@@ -194,10 +194,25 @@ def drop_foreign_cover_tags(drafts, song):
         drafts["hashtags"] = [tag for tag in drafts["hashtags"] if tag not in foreign]
 
 
+def restore_empty(fixed, before):
+    """סבב התיקון החזיר גרסה ריקה (31.12): חוזרים לטקסט שלפניו. False אם גם הוא ריק ואין מה להציג"""
+    from core.rules import is_empty
+    old = {v["style"]: v["text"] for v in before["versions"]}
+    for v in fixed["versions"]:
+        if is_empty(v["text"]):
+            if is_empty(old[v["style"]]):
+                print(f"[copywriter] '{v['style']}' is empty twice -> invalid answer")
+                return False
+            print(f"[copywriter] the fix round emptied '{v['style']}' -> keeping the text from before it")
+            v["text"] = old[v["style"]]
+    return True
+
+
 def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     """write_post + אכיפה בקוד. משתמשים בזה בפרודקשן ובסט הבדיקות, כדי ששניהם יבדקו אותו דבר.
     1. נושא בלי פרט מהאמן: שורת קרדיט שנבנית בקוד, בלי טקסט מהמודל
-    2. גרסה שהפרה כלל: סבב תיקון אחד בלבד, עם ההפרה המדויקת. מה שנשאר אחריו מודפס ללוג"""
+    2. גרסה שהפרה כלל: סבב תיקון אחד בלבד, עם ההפרה המדויקת. מה שנשאר אחריו מודפס ללוג
+    3. גרסה ריקה לא יוצאת מכאן: חוזרים לטקסט שלפני התיקון, או None אם אין כזה"""
     from core.facts import required_facts
     from core.rules import (
         artist_words, credit_line, has_detail, is_cover_topic, load_rules, post_language, ready_post, violations,
@@ -251,6 +266,8 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     )
     cost = (cost or 0) + (fix_cost or 0)
     if fixed is not None:
+        if not restore_empty(fixed, drafts):
+            return None, cost
         drafts = fixed
         drop_foreign_cover_tags(drafts, song)
     drafts["rule_fix_round"] = True  # בשביל המדידה: כמה טיוטות ראשונות הפרו כלל
