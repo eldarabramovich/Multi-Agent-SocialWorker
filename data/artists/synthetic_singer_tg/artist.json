@@ -1,0 +1,18 @@
+{
+  "name": "ליה אורן",
+  "genre": "אינדי פולק בעברית , גיטרה אקוסטית וקול",
+  "role": "singer",
+  "language": {
+    "default": "he"
+  },
+  "instagram": {
+    "token_env": "INSTAGRAM_ACCESS_TOKEN_SYNTHETIC_SINGER_TG",
+    "user_env": "INSTAGRAM_USER_ID_SYNTHETIC_SINGER_TG"
+  },
+  "chat_ids": [],
+  "max_revisions": 0,
+  "rules": {
+    "banned_phrases": [],
+    "banned_patterns": []
+  }
+}
