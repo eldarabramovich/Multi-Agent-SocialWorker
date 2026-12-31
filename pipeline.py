@@ -15,6 +15,7 @@ from core.notify import send_alert
 from core.utils import output_path
 from agents.researcher import get_research
 from agents.copywriter import write_post_checked
+from core.facts import add_detail
 from core.rules import DETAIL_MARK, credit_line
 from core.artists import DEFAULT_ARTIST, load_artist
 from agents.critic import review
@@ -41,7 +42,7 @@ class State(TypedDict):
     flagged: bool
     flag_reason: str | None
     # ---- האדם ----
-    human_rounds: int           # כמה פעמים האדם דחה
+    human_rounds: int           # כמה פעמים האדם ביקש גרסה חדשה (דחה, או השלים פרט שחסר)
     human_feedback: str | None  # סיבת הדחייה שמחכה לקופירייטר
     shown_drafts: dict | None   # הטיוטות שהאדם ראה ודחה
     human_decision: dict | None # ההחלטה האחרונה
@@ -100,6 +101,21 @@ def research_node(state: State):
 
 
 def copywriter_node(state: State):
+    # 0. האמן השלים פרט שחסר. הטקסט לא נדחה, אז לא כותבים הכול מהתחלה. הפרט כבר בנושא (human_node)
+    if state["human_feedback"] and state["human_decision"]["decision"] == "detail":
+        print("[copywriter] adding the detail the artist gave")
+        drafts, _ = write_post_checked(
+            state["song"],
+            run_id=state["run_id"],
+            research=state["research"],
+            previous=state["shown_drafts"],
+            feedback=(f"האמן השלים פרט שהיה חסר: {state['human_feedback']}\n"
+                      "הכנס אותו לכל אחת משלוש הגרסאות. אל תוסיף שום פרט אחר."),
+            memory=state["memory"],
+            artist_id=state["artist_id"],
+        )
+        return {"drafts": drafts, "human_feedback": None}
+
     # 1. כתיבה מחדש לפי הערה של האדם
     if state["human_feedback"]:
         print("[copywriter] rewrite based on human feedback")
@@ -155,8 +171,10 @@ def critic_node(state: State):
     if state["drafts"] is None:
         print("[critic] no drafts to review")
         return {"critique": None}
+    # מה שהאמן כתב בדחייה הגיע ממנו: בלי זה המבקר סימן תאריך ומקום שהוא נתן כהמצאה (31.12)
+    notes = [d["reason"] for d in state["human_history"] if d["decision"] == "rejected" and d.get("reason")]
     critique, _ = review(state["song"], state["drafts"], run_id=state["run_id"],
-                         artist_id=state["artist_id"], memory=state.get("memory"))
+                         artist_id=state["artist_id"], memory=state.get("memory"), notes=notes)
     if critique is None:
         return {"critique": None}
     avg = best_version(critique)["average"]
@@ -230,6 +248,14 @@ def human_node(state: State):
             "human_rounds": state["human_rounds"] + 1,
             "shown_drafts": drafts,
         })
+    elif decision["decision"] == "detail":
+        update.update({
+            # בנושא ולא רק כהערה: ככה הפרט נשאר גם אם האמן ידחה שוב
+            "song": add_detail(state["song"], decision["detail"], decision["missing"]),
+            "human_feedback": decision["detail"],
+            "human_rounds": state["human_rounds"] + 1,
+            "shown_drafts": drafts,
+        })
     return update
 
 
@@ -262,7 +288,7 @@ def route_after_critic(state: State):
 
 def route_after_human(state: State):
     decision = state["human_decision"]
-    if decision and decision["decision"] == "rejected" and state["human_rounds"] <= MAX_HUMAN_ROUNDS:
+    if decision and decision["decision"] in ("rejected", "detail") and state["human_rounds"] <= MAX_HUMAN_ROUNDS:
         return "rewrite"
     return "end"
 
@@ -441,7 +467,8 @@ def run_song(run_id):
 
 
 def resume_pipeline(run_id, decision):
-    """ממשיך הרצה שעצרה לאדם. decision למשל: {"decision": "rejected", "reason": "..."}"""
+    """ממשיך הרצה שעצרה לאדם. decision למשל: {"decision": "rejected", "reason": "..."},
+    או {"decision": "detail", "detail": "15.1 בבארבי", "missing": ["date", "venue"]} כשהאמן השלים פרט"""
     if pending_question(run_id) is None:
         raise ValueError(f"run {run_id} is not waiting for a decision")
     set_run_status(run_id, "running")

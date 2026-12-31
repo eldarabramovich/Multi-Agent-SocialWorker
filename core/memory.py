@@ -6,6 +6,7 @@ import sqlite3
 from dotenv import load_dotenv
 
 from core.artists import load_artist
+from core.facts import missing_details
 from core.logger import DB_PATH
 
 load_dotenv()
@@ -130,7 +131,9 @@ def load_memory(artist_id, song=None, mode=None):
         # sorted יציב: בין דוגמאות עם אותו ציון, הסדר הקודם נשמר (עריכות קודם, החדשה קודם)
         good = sorted(good, key=lambda d: -relevance(song, d.get("_song")))
     good = good[:MAX_GOOD]
-    rejected = [d for d in decisions if d["decision"] == "rejected" and d.get("reason")][:MAX_REJECTED]
+    # "חסר תאריך" הוא על הפוסט ההוא, לא על הקול: כאן הוא היה הופך ל"הימנע מהדברים האלה"
+    rejected = [d for d in decisions if d["decision"] == "rejected" and d.get("reason")
+                and not missing_details(d["reason"])][:MAX_REJECTED]
 
     if not good and not rejected:
         return "", 0

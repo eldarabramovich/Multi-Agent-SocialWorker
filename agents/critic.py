@@ -109,7 +109,8 @@ def critique_schema(artist_id):
     return schema
 
 
-def review(song, drafts, run_id=None, artist_id=DEFAULT_ARTIST, memory=None):
+def review(song, drafts, run_id=None, artist_id=DEFAULT_ARTIST, memory=None, notes=None):
+    """notes: מה שהאמן כתב כשדחה גרסאות קודמות של הפוסט הזה"""
     if run_id is None:
         run_id = new_run_id()
 
@@ -119,6 +120,11 @@ def review(song, drafts, run_id=None, artist_id=DEFAULT_ARTIST, memory=None):
         user_message += (
             "\n\n## ההחלטות האחרונות של האמן\n" + memory
             + "\n\nאם גרסה חוזרת על משהו שהאמן דחה, ציון ה-voice שלה לכל היותר 2, וכתוב את זה ב-feedback."
+        )
+    if notes:
+        user_message += (
+            "\n\n## מה האמן כתב על גרסאות קודמות של הפוסט הזה\n" + "\n".join(f"- {note}" for note in notes)
+            + "\n\nעובדה שכתובה כאן הגיעה מהאמן, כמו עובדה מהתיאור: היא לא פרט מומצא."
         )
     user_message += "\n\n## הטיוטות לבדיקה\n" + json.dumps(drafts, ensure_ascii=False, indent=2)
 

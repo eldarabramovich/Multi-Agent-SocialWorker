@@ -143,8 +143,8 @@ def run(artist_id, mode=None, model=None):
 
     versions = [r for r in rows if r["style"] != "-"]
     passed = sum(r["passed"] for r in versions)
-    # נושא שנכשל לגמרי = 3 גרסאות שנכשלו. אחרת הוא נעלם מהמכנה והאחוז עולה בלי סיבה
-    total = len(versions) + 3 * sum(r["style"] == "-" for r in rows)
+    # תמיד 3 גרסאות לנושא: נושא שנכשל או גרסה שירדה (placeholder) הם כישלון. אחרת הם נעלמים מהמכנה
+    total = 3 * len({r["case"] for r in rows})
     print(f"\nPassed: {passed}/{total} versions ({100 * passed / max(total, 1):.0f}%)"
           f"  ·  cost ${total_cost:.3f}")
     # המדד שבאמת זז בין הרצות: כמה טיוטות ראשונות הפרו כלל והיו צריכות סבב תיקון

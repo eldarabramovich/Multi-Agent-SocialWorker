@@ -34,6 +34,7 @@ from core.invites import InviteError, redeem_invite
 from core.memory import load_memory, training_progress
 from core.references import TAGS, add_reference, load_references, split_bulk, update_reference
 from core.logger import close_stuck_run, exclude_from_memory, list_stuck_runs, list_undecided_runs, run_artist
+from core.facts import detail_question, missing_details
 from core.notify import send_alert
 from core.publisher import cancel_post, due_posts, get_post, list_posts, publish_post
 from pipeline import MAX_HUMAN_ROUNDS, last_event, pending_question, resume_pipeline, run_song, stream_pipeline
@@ -281,7 +282,6 @@ async def on_decision(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
         question = await asyncio.to_thread(pending_question, run_id)
         last = bool(question) and question.get("human_rounds", 0) >= MAX_HUMAN_ROUNDS
-        context.user_data["awaiting"]["last"] = last
         if last:
             # הדחייה הזאת סוגרת את ההרצה: אומרים את זה לפני שהאמן משקיע בתשובה
             await query.message.reply_text(
@@ -305,6 +305,24 @@ def looks_like_a_note(original, edited):
     return similarity < SUSPICIOUS_SIMILARITY or len(edited) < len(original) * SUSPICIOUS_LENGTH
 
 
+async def reject(message, context, run_id, reason, chat_id):
+    """דחייה עם סיבה. אם הסיבה היא פרט שחסר, שואלים את האמן: רק הוא יודע מתי ואיפה, והכותב היה ממציא"""
+    question = await asyncio.to_thread(pending_question, run_id)
+    last = bool(question) and question.get("human_rounds", 0) >= MAX_HUMAN_ROUNDS
+    missing = [] if last else missing_details(reason)   # אחרי הדחייה האחרונה אין גרסה חדשה, אז אין בשביל מה לשאול
+    if missing:
+        context.user_data["awaiting"] = {"action": "detail", "run_id": run_id, "missing": missing}
+        await message.reply_text(
+            f"{detail_question(missing)}\nכתוב לי בהודעה אחת, ואני אוסיף לפוסט 📌\n"
+            "עוד לא יודע? /pending יחזיר את הטיוטה"
+        )
+        return
+    if not last:
+        await message.reply_text("כותב גרסה חדשה לפי ההערה שלך...")
+    log.info(f"Run {run_id} rejected")
+    await resume(message, run_id, {"decision": "rejected", "reason": reason, "chat_id": chat_id})
+
+
 async def handle_followup(update: Update, context: ContextTypes.DEFAULT_TYPE):
     awaiting = context.user_data.pop("awaiting")
     reply = update.message.text.strip()
@@ -325,10 +343,12 @@ async def handle_followup(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         # העריכה היא הנתון הכי שווה: ההבדל בין מה שהסוכן כתב למה שהאמן באמת היה מעלה
         decision = {"decision": "edited", "text": reply, "chat_id": chat_id}
+    elif awaiting["action"] == "detail":
+        await update.message.reply_text("מוסיף לפוסט...")
+        decision = {"decision": "detail", "detail": reply, "missing": awaiting["missing"], "chat_id": chat_id}
     else:
-        decision = {"decision": "rejected", "reason": reply, "chat_id": chat_id}
-        if not awaiting.get("last"):
-            await update.message.reply_text("כותב גרסה חדשה לפי ההערה שלך...")
+        await reject(update.message, context, awaiting["run_id"], reply, chat_id)
+        return
     log.info(f"Run {awaiting['run_id']} {decision['decision']}")
     await resume(update.message, awaiting["run_id"], decision)
 
@@ -344,12 +364,11 @@ async def on_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text("לא מצאתי מה לאשר. נסה שוב עם /pending")
         return
     chat_id = update.effective_chat.id
-    if query.data.startswith("confirm_post:"):
-        decision = {"decision": "edited", "text": confirm["text"], "chat_id": chat_id}
-    else:
+    if query.data.startswith("confirm_note:"):
         # ההערה הופכת לדחייה עם סיבה: הקופירייטר כותב מחדש לפיה
-        decision = {"decision": "rejected", "reason": confirm["text"], "chat_id": chat_id}
-        await query.message.reply_text("כותב גרסה חדשה לפי ההערה שלך...")
+        await reject(query.message, context, confirm["run_id"], confirm["text"], chat_id)
+        return
+    decision = {"decision": "edited", "text": confirm["text"], "chat_id": chat_id}
     log.info(f"Run {confirm['run_id']} {decision['decision']} (after confirmation)")
     await resume(query.message, confirm["run_id"], decision)
 

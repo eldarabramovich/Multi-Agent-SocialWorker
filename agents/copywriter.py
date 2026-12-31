@@ -194,25 +194,41 @@ def drop_foreign_cover_tags(drafts, song):
         drafts["hashtags"] = [tag for tag in drafts["hashtags"] if tag not in foreign]
 
 
-def restore_empty(fixed, before):
-    """סבב התיקון החזיר גרסה ריקה (31.12): חוזרים לטקסט שלפניו. False אם גם הוא ריק ואין מה להציג"""
-    from core.rules import is_empty
+def restore_unshowable(fixed, before, song):
+    """סבב התיקון החזיר גרסה ריקה או עם placeholder (31.12): חוזרים לטקסט שלפניו, אם הוא עצמו תקין.
+    False אם גרסה ריקה בשתי הפעמים: אין מה להציג"""
+    from core.rules import is_empty, placeholders
     old = {v["style"]: v["text"] for v in before["versions"]}
     for v in fixed["versions"]:
-        if is_empty(v["text"]):
-            if is_empty(old[v["style"]]):
-                print(f"[copywriter] '{v['style']}' is empty twice -> invalid answer")
-                return False
-            print(f"[copywriter] the fix round emptied '{v['style']}' -> keeping the text from before it")
-            v["text"] = old[v["style"]]
+        earlier = old[v["style"]]
+        if is_empty(v["text"]) and is_empty(earlier):
+            print(f"[copywriter] '{v['style']}' is empty twice -> invalid answer")
+            return False
+        broken = is_empty(v["text"]) or placeholders(v["text"], song)
+        if broken and not is_empty(earlier) and not placeholders(earlier, song):
+            print(f"[copywriter] the fix round broke '{v['style']}' -> keeping the text from before it")
+            v["text"] = earlier
     return True
+
+
+def drop_unshowable(drafts, song):
+    """גרסה ריקה או עם placeholder לא מגיעה לאמן: עדיף שתי גרסאות. False אם לא נשארה אף אחת"""
+    from core.rules import is_empty, placeholders
+    kept = [v for v in drafts["versions"] if not is_empty(v["text"]) and not placeholders(v["text"], song)]
+    if len(kept) < len(drafts["versions"]):
+        styles = {v["style"] for v in kept}
+        print(f"[copywriter] not shown (empty or placeholder): "
+              f"{[v['style'] for v in drafts['versions'] if v['style'] not in styles]}")
+        drafts["versions"] = kept
+    return bool(kept)
 
 
 def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     """write_post + אכיפה בקוד. משתמשים בזה בפרודקשן ובסט הבדיקות, כדי ששניהם יבדקו אותו דבר.
     1. נושא בלי פרט מהאמן: שורת קרדיט שנבנית בקוד, בלי טקסט מהמודל
     2. גרסה שהפרה כלל: סבב תיקון אחד בלבד, עם ההפרה המדויקת. מה שנשאר אחריו מודפס ללוג
-    3. גרסה ריקה לא יוצאת מכאן: חוזרים לטקסט שלפני התיקון, או None אם אין כזה"""
+    3. גרסה ריקה או עם placeholder לא יוצאת מכאן: חוזרים לטקסט שלפני התיקון, ואם גם הוא כזה היא יורדת.
+       לכן אחרי סבב תיקון אפשר לקבל פחות משלוש גרסאות, או None אם לא נשארה אף אחת"""
     from core.facts import required_facts
     from core.rules import (
         artist_words, credit_line, has_detail, is_cover_topic, load_rules, post_language, ready_post, violations,
@@ -254,7 +270,7 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     language = post_language(song)
     cover = is_cover_topic(song)
     facts = required_facts(song)
-    found = violations(drafts, rules, detail, language, cover, facts)
+    found = violations(drafts, rules, detail, language, cover, facts, song)
     if not found:
         return drafts, cost
 
@@ -266,12 +282,14 @@ def write_post_checked(song, artist_id=DEFAULT_ARTIST, **kwargs):
     )
     cost = (cost or 0) + (fix_cost or 0)
     if fixed is not None:
-        if not restore_empty(fixed, drafts):
+        if not restore_unshowable(fixed, drafts, song):
             return None, cost
         drafts = fixed
         drop_foreign_cover_tags(drafts, song)
     drafts["rule_fix_round"] = True  # בשביל המדידה: כמה טיוטות ראשונות הפרו כלל
-    left = violations(drafts, rules, detail, language, cover, facts)
+    if not drop_unshowable(drafts, song):
+        return None, cost
+    left = violations(drafts, rules, detail, language, cover, facts, song)
     if left:
         print(f"[rules] still broken after the fix round: {left}")
     return drafts, cost

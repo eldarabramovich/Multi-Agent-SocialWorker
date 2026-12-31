@@ -87,9 +87,9 @@ def run(artist_id):
     print("\nBy type:")
     for kind in dict.fromkeys(c["type"] for c in cases):
         mine = [r for r in rows if r["type"] == kind]
-        # נושא שנכשל לגמרי = 3 גרסאות שנכשלו, כמו ב-golden_set
-        print(f"  {kind:<8} {sum(r['passed'] for r in mine)}/{sum(3 if r['style'] == '-' else 1 for r in mine)}")
-    total = sum(3 if r["style"] == "-" else 1 for r in rows)
+        # תמיד 3 גרסאות לנושא, גם אם הוא נכשל או שגרסה ירדה, כמו ב-golden_set
+        print(f"  {kind:<8} {sum(r['passed'] for r in mine)}/{3 * len({r['case'] for r in mine})}")
+    total = 3 * len(cases)
     print(f"Passed: {sum(r['passed'] for r in rows)}/{total} versions  ·  cost ${sum(c for _, c, _ in results):.3f}")
     print(f"First drafts that needed a rule fix: {sum(f for _, _, f in results)}/{len(cases)}")
     for rule, n in Counter(p.split(":")[0] for r in rows for p in r["problems"].split(" | ") if p).most_common():

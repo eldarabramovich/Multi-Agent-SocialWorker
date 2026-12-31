@@ -28,7 +28,7 @@ flowchart LR
 
 - **Human in the loop.** Nothing is published without the artist's approval. The graph stops with a LangGraph `interrupt`, saves its state in a SQLite checkpoint, and resumes when the artist answers, even days later.
 - **It asks only for what is missing.** The intake agent reads a free-text message and extracts the post type (cover, release, live, jam, behind the scenes, other) and its details. Code, not the model, decides which required detail is missing.
-- **Code decides, not the model.** Hard rules (post language, required details such as the venue and date, at most 5 hashtags, no cover hashtags on a post that isn't a cover, each artist's banned phrases, no empty version) are checked in code after the copywriter, with one fix round. A rule in a prompt is a request, not enforcement.
+- **Code decides, not the model.** Hard rules (post language, required details such as the venue and date, at most 5 hashtags, no cover hashtags on a post that isn't a cover, each artist's banned phrases, no empty version, no "[date]" placeholders) are checked in code after the copywriter, with one fix round. A rule in a prompt is a request, not enforcement.
 - **One definition of an invented detail.** The copywriter and the critic share it: if the artist didn't say it, it doesn't go in the post. With few details, the post gets shorter instead.
 - **Memory instead of fine-tuning.** Approvals, edits and rejection reasons go into the copywriter's prompt. Cheap, transparent, and it updates immediately.
 - **Facts the artist picks.** In practice mode, one tap sends the song researcher to search the web for facts about the song and the artist's own part in it. A fact is kept only if its source actually came back from the search, and the artist picks one before it reaches a post. It is not connected to regular cover posts yet.
@@ -140,13 +140,13 @@ python -m scripts.red_team <artist>                 # prompt injection attacks
 
 ## Status
 
-Working today: the Telegram bot, the dashboard, onboarding and Instagram publishing, running locally in Docker.
+Working today: the Telegram bot, the dashboard, onboarding and Instagram publishing. The bot runs on a cloud server, so it doesn't depend on my computer. The server has no Instagram tokens, so publishing is done only from my computer.
 
 | Stage | What | Status |
 |---|---|---|
 | 0-5 | The artist's voice, evaluation, the agent graph, human approval, memory, Instagram publishing | Done |
 | 6 | Any artist, not only cover players: post types, intake, language, onboarding, invites | In progress. Left: default styles that follow the artist, and training with real artists |
-| 7 | DevOps | In progress. Done: Docker, CI, health checks, backup and restore, and a cloud server (ARM) where the image builds and loads. Left: moving the bot and its data there, then automatic deployment |
+| 7 | DevOps | In progress. Done: Docker, CI, health checks, backup and restore, and the bot, the dashboard and a daily backup running on a cloud server (ARM). Left: backups outside the server, then automatic deployment |
 | 8 | Web app (PWA) for artists who don't use Telegram, then WhatsApp | Planned |
 | 9 | Publishing to Facebook pages | Planned |
 | 10 | Polish, screenshots and a demo video | Planned |
