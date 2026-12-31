@@ -1,6 +1,7 @@
 import sqlite3
 import json
 import uuid
+from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -24,9 +25,11 @@ def new_run_id():
     return uuid.uuid4().hex[:12]
 
 
-def init_db():
-    Path("data").mkdir(exist_ok=True)
-    with sqlite3.connect(DB_PATH) as conn:
+def init_db(path=None):
+    """path: קובץ אחר במקום ה-DB הרגיל. merge_db --dry-run עובד על עותק"""
+    path = path or DB_PATH
+    Path(path).parent.mkdir(exist_ok=True)
+    with closing(sqlite3.connect(path)) as conn, conn:   # with לבד שומר אבל לא סוגר, ו-Windows נועל את הקובץ
         conn.execute("""
             CREATE TABLE IF NOT EXISTS llm_calls (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -3,11 +3,16 @@
 # לפני שמשנים משהו נשמר גיבוי ב-data/backup-<זמן>/
 #
 # הפעלה מתיקיית השורש (הבוט והדשבורד כבוים!):
-#   python -m scripts.merge_db "C:\path\to\laptop\data"
+#   python -m scripts.merge_db "C:\path\to\laptop\data" --dry-run    קודם: מה היה מתווסף, בלי לשנות כלום
+#   python -m scripts.merge_db "C:\path\to\laptop\data"              האיחוד עצמו
 # התיקייה שמעבירים = תיקיית data שהגיעה מהמחשב השני (עם bandmate.db ו-checkpoints.db)
+import json
 import shutil
 import sqlite3
 import sys
+import tempfile
+from collections import Counter
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -15,6 +20,7 @@ from core.artists import create_chats_table
 from core.logger import DB_PATH, init_db
 
 DATA = Path("data")
+DECISIONS = ("approved", "edited", "rejected")   # dismissed = הרצה שבוטלה, לא החלטה של האמן
 
 
 def columns(conn, schema, table):
@@ -42,9 +48,10 @@ def backup():
     print(f"Backup: {folder}")
 
 
-def merge_main(other_path):
-    init_db()  # מוודא שהטבלאות והעמודות קיימות אצלך
-    conn = sqlite3.connect(DB_PATH, uri=True)
+def merge_main(other_path, target=None):
+    target = target or DB_PATH
+    init_db(target)  # מוודא שהטבלאות והעמודות קיימות אצלך
+    conn = sqlite3.connect(target, uri=True)
     conn.execute("ATTACH DATABASE ? AS other", (read_only(other_path),))
     counts = {}
 
@@ -121,38 +128,122 @@ def merge_main(other_path):
     return counts
 
 
-def merge_checkpoints(other_path):
+def merge_checkpoints(other_path, target=None):
     """טבלאות של LangGraph. לכל שורה יש מפתח ייחודי, אז INSERT OR IGNORE מספיק"""
-    target = DATA / "checkpoints.db"
+    target = target or DATA / "checkpoints.db"
     if not target.exists():
         shutil.copy2(other_path, target)
         return "copied"
-    conn = sqlite3.connect(target, uri=True)
-    conn.execute("ATTACH DATABASE ? AS other", (read_only(other_path),))
-    tables = [r[0] for r in conn.execute("SELECT name FROM other.sqlite_master WHERE type = 'table'")]
-    before = conn.total_changes
-    for table in tables:
-        if not conn.execute("SELECT 1 FROM main.sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+    with closing(sqlite3.connect(target, uri=True)) as conn:
+        conn.execute("ATTACH DATABASE ? AS other", (read_only(other_path),))
+        tables = [r[0] for r in conn.execute("SELECT name FROM other.sqlite_master WHERE type = 'table'")]
+        before = conn.total_changes
+        for table in tables:
+            if not conn.execute("SELECT 1 FROM main.sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+                continue
+            cols = ", ".join(common_columns(conn, table))
+            conn.execute(f"INSERT OR IGNORE INTO main.{table} ({cols}) SELECT {cols} FROM other.{table}")
+        conn.commit()
+        return conn.total_changes - before
+
+
+# ---------- dry-run ----------
+
+def copy_as_is(name, folder):
+    """העתקת קבצים רגילה, בלי לפתוח את המקור ב-SQLite: גם פתיחה וסגירה יכולות לשנות אותו (WAL)"""
+    for side in ("", "-wal", "-journal"):
+        if (DATA / (name + side)).exists():
+            shutil.copyfile(DATA / (name + side), folder / (name + side))
+
+
+def snapshot(path):
+    with closing(sqlite3.connect(path)) as conn:
+        conn.row_factory = sqlite3.Row
+        runs = {r["run_id"]: dict(r) for r in conn.execute("SELECT * FROM runs")}
+        calls = {r["id"]: dict(r) for r in conn.execute("SELECT id, artist_id, run_id FROM llm_calls")}
+    return runs, calls
+
+
+def decided(run):
+    return bool(run and run["human_decision"]) and json.loads(run["human_decision"]).get("decision") in DECISIONS
+
+
+def per_artist(before, after):
+    """{אמן: Counter}. measured = קריאות שלא שייכות לאף הרצה: סטים של בדיקות, וגם פיתוח מוקדם"""
+    (old_runs, old_calls), (runs, calls) = before, after
+    found = {}
+    for run_id, run in runs.items():
+        old = old_runs.get(run_id)
+        if run == old:
             continue
-        cols = ", ".join(common_columns(conn, table))
-        conn.execute(f"INSERT OR IGNORE INTO main.{table} ({cols}) SELECT {cols} FROM other.{table}")
-    conn.commit()
-    added = conn.total_changes - before
-    conn.close()
-    return added
+        counts = found.setdefault(run["artist_id"], Counter())
+        counts["updated" if old else "new"] += 1
+        counts["decisions"] += decided(run) and not decided(old)
+    for call_id in calls.keys() - old_calls.keys():
+        counts = found.setdefault(calls[call_id]["artist_id"], Counter())
+        counts["calls"] += 1
+        counts["measured"] += calls[call_id]["run_id"] not in runs
+    return found
+
+
+def threads(path):
+    with closing(sqlite3.connect(path)) as conn:
+        return {r[0] for r in conn.execute("SELECT DISTINCT thread_id FROM checkpoints")}
+
+
+def dry_run(other):
+    """אותו קוד איחוד, על עותק בתיקייה זמנית. ככה המספרים הם מה שבאמת יקרה"""
+    if not (DATA / "bandmate.db").exists():
+        sys.exit(f"No bandmate.db in {DATA.resolve()}")
+    with tempfile.TemporaryDirectory(prefix="merge-dry-run-") as tmp:
+        tmp = Path(tmp)
+        for name in ("bandmate.db", "checkpoints.db"):
+            copy_as_is(name, tmp)
+        copy = tmp / "bandmate.db"
+        init_db(copy)
+        before = snapshot(copy)
+        counts = merge_main(other / "bandmate.db", copy)
+        found = per_artist(before, snapshot(copy))
+
+        print("DRY RUN: what a merge would add")
+        columns_ = (("new", "new runs"), ("updated", "updated runs"), ("decisions", "decisions"),
+                    ("calls", "llm calls"), ("measured", "of them measurements"))
+        width = max([len(a) for a in found] + [6])
+        print("artist".ljust(width), *(title.rjust(len(title)) for _, title in columns_), sep="  ")
+        for artist, c in sorted(found.items()):
+            print(artist.ljust(width), *(str(c[key]).rjust(len(title)) for key, title in columns_), sep="  ")
+        print("also: " + ", ".join(f"{k} +{counts[k]}" for k in ("drafts", "posts", "chats")))
+
+        target = tmp / "checkpoints.db"
+        if not (other / "checkpoints.db").exists():
+            print("checkpoints.db: not in the other folder")
+        else:
+            try:
+                old = threads(target) if target.exists() else set()
+                added = merge_checkpoints(other / "checkpoints.db", target)
+                rows = "whole file copied" if added == "copied" else f"+{added} rows"
+                print(f"checkpoints.db: {rows}, {len(threads(target) - old)} new conversations")
+            except sqlite3.DatabaseError as e:
+                print(f"checkpoints.db: would be skipped ({e})")
+    print("This was a dry run: nothing was changed.")
 
 
 def main():
-    if len(sys.argv) < 2:
-        print('Usage: python -m scripts.merge_db "<path to the other computer\'s data folder>"')
+    args = [a for a in sys.argv[1:] if a != "--dry-run"]
+    # ארגומנט לא מוכר עוצר: טעות הקלדה ב---dry-run לא תריץ איחוד אמיתי
+    if len(args) != 1 or args[0].startswith("-"):
+        print('Usage: python -m scripts.merge_db "<path to the other computer\'s data folder>" [--dry-run]')
         sys.exit(1)
-    other = Path(sys.argv[1])
+    other = Path(args[0])
     if other.resolve() == DATA.resolve():
         print("That's your own data folder. Point to the folder that came from the other computer.")
         sys.exit(1)
     if not (other / "bandmate.db").exists():
         print(f"No bandmate.db in {other}")
         sys.exit(1)
+    if "--dry-run" in sys.argv:
+        dry_run(other)
+        return
 
     backup()
     counts = merge_main(other / "bandmate.db")
