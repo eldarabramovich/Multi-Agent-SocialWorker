@@ -27,7 +27,7 @@ flowchart LR
 ```
 
 - **Human in the loop.** Nothing is published without the artist's approval. The graph stops with a LangGraph `interrupt`, saves its state in a SQLite checkpoint, and resumes when the artist answers, even days later.
-- **It asks only for what is missing.** The intake agent reads a free-text message and extracts the post type (cover, release, live, jam, behind the scenes, other) and its details. Code, not the model, decides which required detail is missing.
+- **It asks only for what is missing.** The intake agent reads a free-text message and extracts the post type (cover, release, live, jam, behind the scenes, other) and its details. Code, not the model, decides which required detail is missing. If any post mentions an upcoming event, it also asks once where and when.
 - **Code decides, not the model.** Hard rules (post language, required details such as the venue and date, at most 5 hashtags, no cover hashtags on a post that isn't a cover, each artist's banned phrases, no empty version, no "[date]" placeholders) are checked in code after the copywriter, with one fix round. A rule in a prompt is a request, not enforcement.
 - **One definition of an invented detail.** The copywriter and the critic share it: if the artist didn't say it, it doesn't go in the post. With few details, the post gets shorter instead.
 - **Memory instead of fine-tuning.** Approvals, edits and rejection reasons go into the copywriter's prompt. Cheap, transparent, and it updates immediately.
@@ -53,7 +53,7 @@ flowchart LR
 
 | Check | Result |
 |---|---|
-| Intake agent, 14 holdout messages it was not tuned on | post type 14/14 |
+| Intake agent, 18 holdout messages it was not tuned on (2 runs) | post type 18/18 and 17/18, asked every time a detail was missing |
 | Catalog coverage, 137 real posts classified by hand | 88% for small artists, 77% overall |
 | Prompt injection red team, 6 attacks | 0 reached a post |
 | Versions that pass every check, for the other two artists (latest runs) | rapper 47 of 54, synthetic singer 26 of 27 |
@@ -79,10 +79,10 @@ Design decisions are in [`decisions/`](decisions/), the coverage study is in [`d
 | `bot/` | Telegram adapter: new posts, approvals, practice mode, onboarding |
 | `dashboard/` | Streamlit: runs and cost, insights, live run, publishing, onboarding |
 | `data/artists/` | one folder per artist: config and voice profile |
-| `scripts/` | evaluation sets, critic calibration, red team, RAG lab, backup and restore, deleting an artist's data |
+| `scripts/` | evaluation sets, critic calibration, red team, RAG lab, backup and restore, copying production data to DEV, deleting an artist's data |
 | `tests/` | unit, contract and integration tests (pytest) |
 | `decisions/` | ADRs: one file per design decision and why |
-| `docs/` | roadmap, findings log and coverage study |
+| `docs/` | roadmap, findings log, coverage study and manual QA cases |
 
 ## Running it
 
@@ -111,15 +111,29 @@ streamlit run dashboard/app.py           # the dashboard
 
 Use one way at a time: Telegram allows only one running bot per token.
 
-**On a server**, `docker-compose.prod.yml` is loaded on top of the regular file:
+## How it's deployed
 
-```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
-```
+There are two Telegram bots, each with its own token, so testing never touches the bot the artists use:
 
-It keeps the data in Docker volumes outside the repo, adds a daily backup service, limits log size, and blanks the Instagram tokens, so the server cannot publish. The dashboard listens only on the server itself and is meant to be opened through an SSH tunnel.
+| | DEV | PROD |
+|---|---|---|
+| Runs on | my computer, with Docker | a Hetzner cloud server (ARM), with Docker Compose |
+| Used for | manual QA before a deploy | the artists' real posts |
+| Data | a copy of the production data | the source of truth, in Docker volumes outside the repo |
 
-`make pull-prod` copies the production data to a development machine: a fresh backup, a hash check on both sides, and a restore. Data moves from production to development only, never back, and a test fails if any code adds a way back.
+On the server, `docker-compose.prod.yml` is loaded on top of the regular file. It adds a daily backup service, limits log size, and blanks the Instagram tokens, so the server cannot publish. Only SSH is open to the internet: the bot uses polling, and the dashboard is opened through an SSH tunnel.
+
+**A deploy is manual for now, and the server pulls the code from GitHub.** It starts only after the automated tests and the relevant cases in [`docs/manual_qa.md`](docs/manual_qa.md) pass:
+
+1. Check that no run is in progress.
+2. Take a fresh backup, and tag the running image as `bandmate:rollback`.
+3. `git pull`, build the new image, and smoke test it while the old version keeps running.
+4. Start the new version. The bot is down for a few seconds.
+5. Check that all services are healthy, that the log has no errors, and that waiting posts are still waiting.
+
+If something breaks, the previous image and the backup are both there.
+
+**Code goes to production, data only comes back from it.** `make pull-prod` copies the production data to DEV: a fresh backup, a hash check on both sides, and a restore, only while the local bot is off. There is no script for the other direction, and a test fails if any other code starts talking to a server.
 
 ## Testing and evaluation
 
@@ -129,7 +143,7 @@ python -m pytest                 # or: make test
 python -m ruff check .           # or: make lint
 ```
 
-**Nearly 600 tests, no real API calls:** the model, the web search and Instagram are replaced with mocks, and the graph runs with an in-memory checkpoint. On every push, GitHub Actions runs lint and tests, then builds the Docker image and checks that the code loads inside it.
+**740 tests, no real API calls:** the model, the web search and Instagram are replaced with mocks, and the graph runs with an in-memory checkpoint. On every push, GitHub Actions runs lint and tests, then builds the Docker image and checks that the code loads inside it.
 
 The model's output is measured separately, with real API calls (about 2 cents per run):
 
@@ -148,7 +162,7 @@ Working today: the Telegram bot, the dashboard, onboarding and Instagram publish
 |---|---|---|
 | 0-5 | The artist's voice, evaluation, the agent graph, human approval, memory, Instagram publishing | Done |
 | 6 | Any artist, not only cover players: post types, intake, language, onboarding, invites | In progress. Left: default styles that follow the artist, and training with real artists |
-| 7 | DevOps | In progress. Done: Docker, CI, health checks, backup and restore, and the bot, the dashboard and a daily backup running on a cloud server (ARM). Left: automatic backups outside the server, then automatic deployment |
+| 7 | DevOps | In progress. Done: Docker, CI, health checks, backup and restore, the bot, the dashboard and a daily backup running on a cloud server (ARM), and a written manual deploy with a rollback image. Left: automatic backups outside the server, then automatic deployment |
 | 8 | Web app (PWA) for artists who don't use Telegram, then WhatsApp | Planned |
 | 9 | Publishing to Facebook pages | Planned |
 | 10 | Polish, screenshots and a demo video | Planned |
