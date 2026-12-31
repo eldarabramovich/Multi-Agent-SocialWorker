@@ -8,10 +8,11 @@ import json
 import pytest
 
 import core.artists as artists
+from agents import critic
 from agents.copywriter import system_prompt
 
 ASKS = "מסתיימת בבקשה מהקהל לכתוב בתגובות"
-BASON_PHRASE = "תכתבו לי אתם"
+BASON_PHRASES = ("תכתבו לי אתם", "שימו אוזן")
 
 
 @pytest.fixture
@@ -34,12 +35,12 @@ def prompt_for(tmp_path, monkeypatch):
 
 def test_default_still_asks_in_one_version(prompt_for):
     prompt = prompt_for({})
-    assert ASKS in prompt and BASON_PHRASE in prompt
+    assert ASKS in prompt
 
 
 def test_artist_can_turn_it_off(prompt_for):
     prompt = prompt_for({"ask_for_comments": False})
-    assert ASKS not in prompt and BASON_PHRASE not in prompt
+    assert ASKS not in prompt
     assert "אף גרסה לא מבקשת מהקהל" in prompt
 
 
@@ -47,6 +48,22 @@ def test_artist_can_turn_it_off(prompt_for):
 def test_no_placeholder_is_left_in_the_prompt(prompt_for, config):
     prompt = prompt_for(config)
     assert "{" not in prompt and "}" not in prompt
+
+
+@pytest.mark.parametrize("config", [{}, {"ask_for_comments": False}])
+def test_no_artist_gets_the_phrases_of_another(prompt_for, config):
+    """הביטויים של בסון היו דוגמה בפרומפט המשותף, והופיעו בפוסטים של ליה (31.12)"""
+    prompt = prompt_for(config)
+    critic.system_prompt.cache_clear()
+    for phrase in BASON_PHRASES:
+        assert phrase not in prompt and phrase not in critic.system_prompt("a")
+    critic.system_prompt.cache_clear()
+
+
+def test_bason_still_has_his_phrases():
+    """מהפרופיל שלו, במקום שמסומן כביטויי חתימה"""
+    (line,) = [x for x in artists.load_artist("bason")["profile"].splitlines() if x.startswith("- ביטויי חתימה")]
+    assert all(phrase in line for phrase in BASON_PHRASES)
 
 
 def test_eldar_turned_it_off():

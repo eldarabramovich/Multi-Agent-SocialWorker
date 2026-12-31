@@ -179,3 +179,37 @@ def test_save_never_overwrites_an_existing_artist(artists_dir):
     ob.save_artist(answer_all(SINGER), base_dir=artists_dir)
     with pytest.raises(ob.OnboardingError, match="כבר יש אמן"):
         ob.save_artist(answer_all(SINGER), base_dir=artists_dir)
+
+
+# ---------- בקשה לתגובות: לפי הכיתובים שהאמן הדביק ----------
+
+def captions_config(*examples):
+    state = answer_all(SINGER)
+    state = {**state, "answers": {**state["answers"], "examples": list(examples)}}
+    return ob.build_artist(state)[1]
+
+
+@pytest.mark.parametrize("caption", [
+    "תכתבו לי אתם עד לאיפה הייתם באים", "ספרו לי בתגובות", "מה דעתכם?", "איזה שיר אתם רוצים לשמוע?",
+    "New riff.\nLet me know what you think", "Which one is your favorite?", "Tell me in the comments",
+])
+def test_one_caption_that_asks_is_enough(caption):
+    assert captions_config("יום באולפן.", "שיר חדש.", caption)["ask_for_comments"] is True
+
+
+@pytest.mark.parametrize("caption", [
+    "כתבו את הריף הזה ב-2008", "למה אני עושה את זה לעצמי?", "Why do I do this?",
+    "תודה על כל התגובות", "They tell me it is too loud",
+])
+def test_captions_that_do_not_ask_turn_it_off(caption):
+    assert captions_config("יום באולפן.", "שיר חדש.", caption)["ask_for_comments"] is False
+
+
+@pytest.mark.parametrize("artist_id, asks", [("bason", True), ("synthetic_singer_tg", False)])
+def test_real_artists_match_their_captions(artist_id, asks):
+    """מה שכתוב בקונפיג מתאים למה שהאונבורדינג היה קובע מהפרופיל שלהם"""
+    from core.artists import load_artist
+    from core.rules import asks_audience
+    artist = load_artist(artist_id)
+    assert artist.get("ask_for_comments", True) is asks
+    assert asks_audience(artist["profile"].split("## מה לא")[0]) is asks

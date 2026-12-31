@@ -11,6 +11,7 @@
   },
   "chat_ids": [],
   "max_revisions": 0,
+  "ask_for_comments": false,
   "rules": {
     "banned_phrases": [
       "תעקבו",

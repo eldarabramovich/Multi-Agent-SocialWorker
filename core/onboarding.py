@@ -17,6 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from core.artists import ARTISTS_DIR
+from core.rules import asks_audience
 
 QUESTIONS_PATH = Path(__file__).with_name("onboarding_questions.json")
 HANDLE = re.compile(r"^@?([A-Za-z0-9._]{1,30})$")
@@ -139,6 +140,8 @@ def build_artist(state):
         # ה-adapter של טלגרם מוסיף את ה-chat_id. באתר אין
         "chat_ids": [],
         "max_revisions": 0,
+        # לפי מה שהאמן עושה בפועל בכיתובים שהדביק, ולא שאלה נוספת. בלי זה ברירת המחדל מבקשת תגובות מכל אמן
+        "ask_for_comments": any(asks_audience(e) for e in a["examples"]),
         "rules": {"banned_phrases": a.get("never", []), "banned_patterns": []},
     }
     examples = "\n\n".join(f"> {e}".replace("\n", "\n> ") for e in a["examples"])

@@ -154,6 +154,19 @@ def artist_words(song):
     return f"{credit}\n{words}" if credit else words
 
 
+# פנייה לקהל שיגיב: "תכתבו לי", "in the comments", או שאלה בגוף שני. שאלה לעצמי ("למה אני עושה את זה?") לא
+ASKS_AUDIENCE = re.compile(
+    r"\bב?תגובות (למטה|פה)\b|\bבתגובות\b|\b(תכתבו|כתבו|ספרו|תספרו|תגידו) לי\b|\b(תגיבו|הגיבו)\b"
+    r"|\b(דעתכם|אתם|לכם|שלכם)\b[^.!?\n]*\?"
+    r"|\bin the comments\b|\bcomment below\b|\b(drop|leave) (me )?a comment\b"
+    r"|(^|[.!?\n]\s*)(tell me|let me know)\b|\b(you|your)\b[^.!?\n]*\?", re.IGNORECASE)
+
+
+def asks_audience(text):
+    """האם הטקסט מבקש מהקהל לענות. לפי זה נקבע ask_for_comments של אמן חדש"""
+    return ASKS_AUDIENCE.search(text) is not None
+
+
 def looks_like_caption(text):
     """תשובה שנראית כמו פוסט שלם ולא כמו פרט: באנגלית (שפת הפוסטים) ולפחות 6 מילים.
     זה רק ניחוש, ולכן הבוט שואל לפני שהוא מחליט (עיקרון 4: שואלים, לא מנחשים)"""
