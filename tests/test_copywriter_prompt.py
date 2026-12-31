@@ -61,9 +61,11 @@ def test_no_artist_gets_the_phrases_of_another(prompt_for, config):
 
 
 def test_bason_still_has_his_phrases():
-    """מהפרופיל שלו, במקום שמסומן כביטויי חתימה"""
-    (line,) = [x for x in artists.load_artist("bason")["profile"].splitlines() if x.startswith("- ביטויי חתימה")]
-    assert all(phrase in line for phrase in BASON_PHRASES)
+    """מהדוגמאות שלו, ולא כרשימה. שורה "ביטויי חתימה שלו: ..." גרמה לכותב לחזור עליהם:
+    ביותר מגרסה אחת ב-14 מתוך 45 פוסטים, במקום ב-1 (31.12)"""
+    profile = artists.load_artist("bason")["profile"]
+    assert all(phrase in profile for phrase in BASON_PHRASES)
+    assert "ביטויי חתימה" not in profile
 
 
 def test_eldar_turned_it_off():
